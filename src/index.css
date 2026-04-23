@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+@theme {
+  --color-resort-gold: #D4AF37;
+  --color-resort-black: #0A0A0A;
+  --color-resort-white: #FAFAFA;
+}

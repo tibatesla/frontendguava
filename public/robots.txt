@@ -1,0 +1,14 @@
+# Allow all search engines to crawl the site
+User-agent: *
+
+# Block sensitive checkout and payment pages to protect user flows
+Disallow: /checkout
+Disallow: /checkout-offer
+Disallow: /payment-success
+Disallow: /payment-failed
+
+# Block private terms/internal pages if necessary
+Disallow: /private/
+
+# Point search engines to your new sitemap
+Sitemap: https://guavaresortbutere.com/sitemap.xml
