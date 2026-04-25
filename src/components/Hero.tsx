@@ -153,12 +153,12 @@ const Hero: React.FC = () => {
               {items[0].subtitle}
             </motion.span>
 
-            <motion.h1 
+            <motion.h2 
               initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
               className="mb-4 md:mb-6 text-4xl sm:text-5xl md:text-6xl lg:text-6xl xl:text-7xl 2xl:text-8xl font-black uppercase tracking-tighter leading-none drop-shadow-lg break-words"
             >
               {items[0].title}
-            </motion.h1>
+            </motion.h2>
 
             <motion.p 
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}

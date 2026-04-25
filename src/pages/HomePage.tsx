@@ -32,6 +32,9 @@ const HomePage: React.FC = () => {
   return (
     <>
       <Helmet>
+        {/* Preload LCP Image */}
+        <link rel="preload" as="image" href={`${import.meta.env.VITE_IMAGEKIT_URL}/images/pool/guest-floating-kidspool.webp?tr=w-1920,q-80`} />
+        
         {/* Core SEO */}
         <title>Guava Resort Butere | Premium Boutique Accommodation</title>
         <meta name="description" content="Experience refined luxury at Guava Resort Butere. Offering premium suites, corporate conference facilities, and exquisite dining in Western Kenya." />
@@ -58,6 +61,9 @@ const HomePage: React.FC = () => {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(hotelSchema) }} 
         />
       </Helmet>
+
+      {/* Visually hidden H1 for SEO since the Hero uses H2s for the slider */}
+      <h1 className="sr-only">Guava Resort Butere: Luxury Boutique Hotel & Conference Center</h1>
 
       <Hero />
       <OffersAndEvents />

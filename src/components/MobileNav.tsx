@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
   Home, Compass, CalendarDays, MessageSquare, Menu, X, 
@@ -9,6 +9,19 @@ import { motion, AnimatePresence } from 'framer-motion';
 const MobileNav: React.FC = () => {
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  // --- ADDED: Scroll Lock for Production UX ---
+  useEffect(() => {
+    if (isMenuOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'unset';
+    }
+    
+    return () => {
+      document.body.style.overflow = 'unset';
+    };
+  }, [isMenuOpen]);
   
   // Main visible icons on the bottom bar
   const navItems = [
@@ -37,6 +50,9 @@ const MobileNav: React.FC = () => {
             exit={{ opacity: 0, y: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             className="fixed inset-0 z-[90] bg-white/80 backdrop-blur-xl flex flex-col justify-end pb-[100px] px-6"
+            // --- ADDED: Accessibility Modal Roles ---
+            role="dialog"
+            aria-modal="true"
           >
             <div className="flex justify-between items-center mb-8">
               <h2 className="text-2xl font-black text-gray-900">Explore Guava</h2>
@@ -117,9 +133,11 @@ const MobileNav: React.FC = () => {
           <button 
             onClick={() => setIsMenuOpen(!isMenuOpen)} 
             className={`flex flex-col items-center gap-1 transition-all w-16 z-10 outline-none ${isMenuOpen ? 'text-[#FFB700]' : 'text-gray-400 hover:text-gray-200'}`}
-            aria-label="Open menu"
+            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+            // --- ADDED: Accessibility Expanded State ---
+            aria-expanded={isMenuOpen}
           >
-            <Menu size={20} />
+            {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
             <span className={`text-[9px] tracking-wide ${isMenuOpen ? 'font-bold' : 'font-medium'}`}>Menu</span>
           </button>
 

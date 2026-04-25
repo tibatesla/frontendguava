@@ -1,0 +1,11 @@
+# Guava Resort Butere - AI Context File
+> Guava Resort is a premium boutique hotel located in Butere, Kakamega County, Kenya.
+
+## Key Amenities
+- Luxury Accommodation (Suites and Family Villas)
+- Corporate Conference Rooms (Fast Wi-Fi, AV tech)
+- Kids Pool and Play Park
+- The Grand Bar and Gourmet Restaurant
+
+## Booking
+Users can check availability and book online via the official website.

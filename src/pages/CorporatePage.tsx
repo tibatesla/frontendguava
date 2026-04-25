@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, ChevronLeft, ChevronRight, CheckCircle, Briefcase, ArrowRight, AlertCircle } from 'lucide-react';
+import { Sparkles, CalendarPlus, Users, AlertTriangle } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
@@ -10,6 +10,7 @@ interface ConferencePackage {
   _id: string;
   packageType: string;
   pricePerPerson: number;
+  description: string;
   features: string[];
   image: string;
   minGuests: number;
@@ -45,7 +46,7 @@ const generateCorporateSchema = (packages: ConferencePackage[]) => {
         "itemOffered": {
           "@type": "Service",
           "name": pkg.packageType,
-          "description": pkg.features.join(', ') || "Corporate event package",
+          "description": pkg.description || pkg.features.join(', '),
           "image": pkg.image
         },
         "priceCurrency": "KES",
@@ -62,63 +63,64 @@ const CorporatePage: React.FC = () => {
   // --- STATE ---
   const [packages, setPackages] = useState<ConferencePackage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  // --- SEARCH BAR STATE ---
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [guests, setGuests] = useState<number>(10);
-  const [viewDate, setViewDate] = useState(new Date());
-  const [activeMenu, setActiveMenu] = useState<'dates' | 'guests' | null>(null);
-  const searchRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
-        setActiveMenu(null);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // --- FETCH PACKAGES ---
+  // --- FETCH PACKAGES FROM BACKEND ---
   useEffect(() => {
     const fetchPackages = async () => {
       setIsLoading(true);
-      setFetchError(null);
+      setError(null);
+      
       try {
-        const response = await fetch(`${BACKEND_URL}/api/conferences`);
-        if (!response.ok) {
-          throw new Error("Unable to retrieve packages at this time.");
-        }
-        const result = await response.json();
+        const response = await fetch(`${BACKEND_URL}/api/conferences`, {
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'ngrok-skip-browser-warning': '69420' // Bypass for pinggy/ngrok
+          }
+        });
         
-        if (result.success && result.data && result.data.length > 0) {
-          const mappedPackages: ConferencePackage[] = result.data.map((pkg: any) => {
+        if (!response.ok) throw new Error("Unable to retrieve packages from the server.");
+        
+        const result = await response.json();
+        const packagesData = result.data || result; // Safely access payload
+        
+        if (Array.isArray(packagesData) && packagesData.length > 0) {
+          const mappedPackages: ConferencePackage[] = packagesData.map((pkg: any) => {
+            // Handle image logic
             const rawUrl = Array.isArray(pkg.file_url) ? pkg.file_url[0] : pkg.file_url;
-            
             const finalImage = (typeof rawUrl === 'string' && rawUrl.trim() !== '')
               ? (rawUrl.startsWith('http') ? rawUrl : `${BACKEND_URL}${rawUrl}`)
               : 'https://placehold.co/800x600/eeeeee/a3a3a3?text=Corporate+Event';
 
+            // Feature mapping
+            const featuresList = typeof pkg.features === 'string' 
+              ? pkg.features.split(',').map((f: string) => f.trim()).filter(Boolean)
+              : Array.isArray(pkg.features) ? pkg.features : [];
+
+            // Capacity Fallbacks (Backend might return 0)
+            const rawMaxPax = Number(pkg.max_pax);
+            const fallbackMaxPax = rawMaxPax > 0 ? rawMaxPax : 50;
+
             return {
-              _id: String(pkg.id),
+              _id: String(pkg.id || pkg._id),
               packageType: pkg.package_type || 'Custom Package',
               pricePerPerson: Number(pkg.price_per_person) || 0,
-              features: typeof pkg.features === 'string' ? pkg.features.split(',').map((f: string) => f.trim()) : [],
+              description: pkg.description || 'Premium conference and event space tailored for your corporate needs.',
+              features: featuresList,
               image: finalImage,
-              minGuests: 10,
-              maxCapacity: Number(pkg.max_pax) || 0
+              minGuests: Number(pkg.min_pax) || 10,
+              maxCapacity: fallbackMaxPax
             };
           });
           
           setPackages(mappedPackages);
         } else {
-          setFetchError("There are currently no active corporate packages. Please check back later or submit a custom request below.");
+          setError("There are currently no active corporate packages available.");
         }
-      } catch (err: unknown) {
-        setPackages([]);
-        setFetchError("We are having trouble connecting to our booking system. Please try again later or contact our events team directly.");
+      } catch (err: any) {
+        console.error("Fetch error:", err);
+        setError("We are having trouble connecting to our system. Please try again later.");
       } finally {
         setIsLoading(false);
       }
@@ -128,67 +130,12 @@ const CorporatePage: React.FC = () => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, []);
 
-  // --- HANDLERS ---
-  const handleDateClick = (date: Date) => {
-    const today = new Date(); 
-    today.setHours(0, 0, 0, 0);
-    if (date >= today) {
-      setSelectedDate(date);
-      setActiveMenu('guests'); 
-    }
-  };
-
-  const handleSearch = () => {
-    setActiveMenu(null);
-  };
-
-  // --- RENDER HELPERS ---
-  const formatDate = (date: Date | null) => date ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
-
-  const renderMonth = (year: number, month: number) => {
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstDay = new Date(year, month, 1).getDay();
-    const monthName = new Date(year, month, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-
-    const days = [];
-    for (let i = 0; i < firstDay; i++) days.push(<div key={`empty-${i}`} className="p-2"></div>);
-
-    for (let i = 1; i <= daysInMonth; i++) {
-      const currentDate = new Date(year, month, i);
-      const isPast = currentDate < today;
-      const isSelected = selectedDate && currentDate.getTime() === selectedDate.getTime();
-
-      let bgClass = "bg-transparent";
-      let textClass = isPast ? "text-gray-300 cursor-not-allowed line-through" : "text-gray-900 cursor-pointer hover:border-black";
-
-      if (isSelected) { 
-        bgClass = "bg-black"; 
-        textClass = "text-white font-bold border-black"; 
-      }
-
-      days.push(
-        <button key={i} type="button" disabled={isPast} onClick={() => handleDateClick(currentDate)} className={`w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-full text-sm border border-transparent transition-all ${bgClass} ${textClass}`}>
-          {i}
-        </button>
-      );
-    }
-
-    return (
-      <div className="flex-1 min-w-[260px]">
-        <h4 className="text-center font-bold text-gray-900 mb-4">{monthName}</h4>
-        <div className="grid grid-cols-7 gap-1 text-center mb-2">{['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => <div key={d} className="text-xs text-gray-500 font-bold w-8 md:w-10">{d}</div>)}</div>
-        <div className="grid grid-cols-7 gap-y-1 gap-x-1 justify-items-center">{days}</div>
-      </div>
-    );
-  };
-
   return (
-    <div className="min-h-screen bg-gray-50 pt-32 pb-24 relative">
+    <div className="min-h-screen bg-gray-50 pt-32 pb-24 px-6 md:px-12 lg:px-16 relative">
       
       {/* ════════ DYNAMIC SEO, AEO & OPEN GRAPH META TAGS ════════ */}
       <Helmet>
-        <title>Corporate Events, Conferences & Team Building | Guava Resort</title>
+        <title>Corporate Events & Conferences | Guava Resort Butere</title>
         <meta name="description" content="Host your next executive retreat or corporate event at Guava Resort Butere. Discover premium full-board conference packages and team-building venues in Kakamega County." />
         <meta name="keywords" content="Guava Resort Butere, Corporate events Kenya, Conference venues Kakamega, Team building venues, Executive retreat packages, Boardroom meetings Butere" />
         
@@ -199,16 +146,11 @@ const CorporatePage: React.FC = () => {
         <meta property="og:title" content="Corporate Events & Conferences | Guava Resort" />
         <meta property="og:description" content="Discover premium corporate venues and customizable conference packages for your team. From intimate executive boardrooms to full-scale corporate summits." />
         <meta property="og:image" content={packages.length > 0 ? packages[0].image : "https://www.guavaresortbutere.com/images/corporate-hero-og.jpg"} />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content="Guava Resort Corporate Event Setup" />
         
         {/* Twitter Card Details */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:url" content="https://www.guavaresortbutere.com/corporate" />
         <meta name="twitter:title" content="Corporate Events & Conferences | Guava Resort" />
         <meta name="twitter:description" content="Premium corporate venues, executive boardrooms, and team-building spaces." />
-        <meta name="twitter:image" content={packages.length > 0 ? packages[0].image : "https://www.guavaresortbutere.com/images/corporate-hero-og.jpg"} />
         
         {/* Geo-tagging for local SEO */}
         <meta name="geo.region" content="KE" />
@@ -224,174 +166,171 @@ const CorporatePage: React.FC = () => {
       </Helmet>
       
       {/* HEADER */}
-      <header className="max-w-[1600px] mx-auto mb-8 px-6 md:px-12 lg:px-16 text-center md:text-left">
+      <header className="max-w-[1600px] mx-auto mb-10 text-center md:text-left">
         <span className="text-[10px] font-bold tracking-[0.4em] text-[#FFB700] uppercase mb-3 block">Events & Meetings</span>
         <h1 className="text-4xl md:text-5xl lg:text-6xl font-light text-gray-900 leading-tight">
           Select Your <span className="font-bold italic">Package</span>
         </h1>
       </header>
 
-      {/* INLINE SEARCH BAR */}
-      <section className="max-w-[1000px] mx-auto mb-16 relative z-40 px-6 md:px-12" ref={searchRef} aria-label="Search for conference dates">
-        <div className="w-full bg-white md:rounded-full rounded-3xl shadow-lg hover:shadow-xl transition-shadow border border-gray-200 flex flex-col md:flex-row items-stretch md:items-center p-2 md:p-1.5 relative">
+      {/* SLEEK CUSTOM PROPOSAL BANNER */}
+      <section className="max-w-[1600px] mx-auto mb-12 relative z-10">
+        <div className="w-full bg-gradient-to-r from-gray-900 to-gray-800 rounded-[24px] p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl relative overflow-hidden group">
+          <Sparkles className="absolute -right-6 -top-6 text-white/5 w-32 h-32 rotate-12 transition-transform duration-700 group-hover:rotate-45" />
           
-          <div className="flex-1 relative h-full">
-            <button 
-              type="button" 
-              onClick={() => setActiveMenu(activeMenu === 'dates' ? null : 'dates')}
-              className={`w-full h-full flex flex-col items-start px-6 md:px-8 py-3 md:py-3.5 md:rounded-full rounded-2xl transition-colors ${activeMenu === 'dates' ? 'bg-gray-100 shadow-inner' : 'hover:bg-gray-50'}`}
-              aria-expanded={activeMenu === 'dates'}
-            >
-              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-900 mb-1">Event Date</span>
-              <span className={`text-sm md:text-base font-medium ${selectedDate ? 'text-gray-900' : 'text-gray-400'}`}>
-                {selectedDate ? formatDate(selectedDate) : 'Pick a date'}
-              </span>
-            </button>
-          </div>
-
-          <div className="hidden md:block w-[1px] h-10 bg-gray-200 shrink-0" aria-hidden="true"></div>
-
-          <div className="flex-[1.2] relative flex flex-col md:flex-row items-stretch md:items-center justify-between border-t md:border-t-0 border-gray-100 h-full">
-            <button 
-              type="button" 
-              onClick={() => setActiveMenu(activeMenu === 'guests' ? null : 'guests')}
-              className={`flex-1 h-full flex flex-col items-start px-6 md:px-8 py-3 md:py-3.5 md:rounded-full rounded-2xl transition-colors ${activeMenu === 'guests' ? 'bg-gray-100 shadow-inner' : 'hover:bg-gray-50'}`}
-              aria-expanded={activeMenu === 'guests'}
-            >
-              <span className="text-[11px] font-bold uppercase tracking-widest text-gray-900 mb-1">Attendees</span>
-              <span className="text-sm md:text-base font-medium text-gray-900">
-                {guests} Pax
-              </span>
-            </button>
-
-            <div className="p-2 shrink-0 md:pr-1 z-10">
-              <button 
-                onClick={handleSearch}
-                className="w-full md:w-auto bg-black hover:bg-[#FFB700] hover:text-black text-white h-12 md:h-14 px-8 md:rounded-full rounded-xl text-xs font-bold uppercase tracking-widest transition-colors flex items-center justify-center gap-2 shadow-md"
-              >
-                <Search size={16} />
-                <span className="hidden lg:inline">Update</span>
-              </button>
+          <div className="flex items-center gap-5 relative z-10 w-full md:w-auto">
+            <div className="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center shrink-0 border border-white/10 backdrop-blur-sm">
+              <CalendarPlus className="text-[#FFB700]" size={24} />
+            </div>
+            <div>
+              <h3 className="text-white font-bold text-xl mb-1">Looking for a bespoke setup?</h3>
+              <p className="text-gray-400 text-sm">We'll craft a custom proposal perfectly tailored to your team's needs.</p>
             </div>
           </div>
-
-          <AnimatePresence>
-            {activeMenu === 'dates' && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute top-[calc(100%+12px)] left-0 w-full md:w-auto md:min-w-[700px] bg-white rounded-[32px] p-6 md:p-8 shadow-2xl border border-gray-100 z-50">
-                <div className="flex justify-between items-center mb-4 absolute w-full left-0 px-8 top-8">
-                  <button type="button" onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1))} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 z-10" aria-label="Previous Month"><ChevronLeft size={20}/></button>
-                  <button type="button" onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1))} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 z-10" aria-label="Next Month"><ChevronRight size={20}/></button>
-                </div>
-                <div className="flex flex-col md:flex-row gap-8 justify-between relative pt-8 md:pt-2">
-                  {renderMonth(viewDate.getFullYear(), viewDate.getMonth())}
-                  <div className="hidden md:block">{renderMonth(viewDate.getFullYear(), viewDate.getMonth() + 1)}</div>
-                </div>
-              </motion.div>
-            )}
-
-            {activeMenu === 'guests' && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute top-[calc(100%+12px)] right-0 w-full md:w-[350px] bg-white rounded-[32px] p-8 shadow-2xl border border-gray-100 z-50">
-                <div className="flex items-center justify-between py-4">
-                  <div>
-                    <h4 className="text-gray-900 font-bold text-lg">Total Attendees</h4>
-                    <p className="text-xs text-gray-500">Estimated count</p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <button type="button" onClick={() => setGuests(Math.max(5, guests - 5))} className="w-10 h-10 rounded-full border border-gray-300 text-gray-600 flex items-center justify-center hover:border-gray-900 hover:text-black transition-colors" aria-label="Decrease attendees">-</button>
-                    <span className="text-gray-900 w-6 text-center font-bold text-lg" aria-live="polite">{guests}</span>
-                    <button type="button" onClick={() => setGuests(guests + 5)} className="w-10 h-10 rounded-full border border-gray-300 text-gray-600 flex items-center justify-center hover:border-gray-900 hover:text-black transition-colors" aria-label="Increase attendees">+</button>
-                  </div>
-                </div>
-                <div className="mt-6 pt-6 border-t border-gray-200 flex justify-end">
-                  <button onClick={handleSearch} className="bg-black text-white px-8 py-3 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-gray-800 transition-colors">Done</button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </section>
-
-      {/* PACKAGE GRID OR ERROR STATE */}
-      <section className="max-w-[1600px] mx-auto px-6 md:px-12 lg:px-16 mb-24 min-h-[40vh]" aria-label="Available Conference Packages">
-        {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-pulse">
-             {[1, 2, 3, 4].map(i => <div key={i} className="h-96 bg-gray-200 rounded-[20px]"></div>)}
-          </div>
-        ) : fetchError ? (
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col items-center justify-center text-center p-12 bg-white rounded-[2rem] border border-gray-100 shadow-sm"
-          >
-            <AlertCircle size={48} className="text-gray-300 mb-4" />
-            <h3 className="text-xl font-bold text-gray-900 mb-2">Packages Unavailable</h3>
-            <p className="text-gray-500 max-w-md">{fetchError}</p>
-          </motion.div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 md:gap-8">
-            {packages.map((pkg) => (
-              <article key={pkg._id} className="bg-white rounded-[20px] overflow-hidden border border-gray-200 flex flex-col shadow-sm hover:shadow-xl transition-all duration-300 group">
-                
-                <div className="relative h-48 w-full overflow-hidden bg-gray-100">
-                  <img src={pkg.image} alt={`${pkg.packageType} venue setup`} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent"></div>
-                  <div className="absolute bottom-4 left-4 text-white">
-                    <span className="bg-white/20 backdrop-blur-md px-2 py-1 rounded text-[10px] font-bold uppercase tracking-widest mb-2 block w-fit border border-white/20">
-                      Min {pkg.minGuests} Pax
-                    </span>
-                    <h2 className="text-2xl font-bold">{pkg.packageType}</h2>
-                  </div>
-                </div>
-
-                <div className="p-6 flex flex-col flex-grow">
-                  <div className="mb-6 pb-6 border-b border-gray-100">
-                    <span className="text-3xl font-black text-gray-900">Ksh {pkg.pricePerPerson.toLocaleString()}</span>
-                    <span className="text-xs text-gray-500 uppercase font-bold ml-1">/ Person</span>
-                  </div>
-                  
-                  <ul className="space-y-3 mb-8 flex-grow" aria-label="Package Features">
-                    {pkg.features?.map((feature, i) => (
-                      <li key={i} className="flex items-start gap-3 text-sm text-gray-600">
-                        <CheckCircle size={16} className="text-[#FFB700] shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <button 
-                    onClick={() => navigate(`/corporate/${pkg._id}`, { state: { guests, eventDate: selectedDate?.toISOString() } })}
-                    className="w-full py-4 bg-gray-50 hover:bg-black text-gray-900 hover:text-white border border-gray-200 hover:border-black rounded-xl text-sm font-bold uppercase tracking-widest transition-colors flex items-center justify-center gap-2 group/btn"
-                    aria-label={`View details for ${pkg.packageType}`}
-                  >
-                    View Details
-                    <ArrowRight size={16} className="group-hover/btn:translate-x-1 transition-transform" aria-hidden="true" />
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* CUSTOM PROPOSAL SECTION */}
-      <section className="max-w-[1600px] mx-auto px-6 md:px-12 lg:px-16" aria-label="Custom Event Proposal">
-        <div className="bg-gray-900 text-white rounded-[2rem] p-12 md:p-20 text-center relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-[#FFB700] opacity-10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" aria-hidden="true"></div>
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-[#FFB700] opacity-10 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" aria-hidden="true"></div>
           
-          <Briefcase size={48} className="mx-auto text-[#FFB700] mb-6 relative z-10" aria-hidden="true" />
-          <h2 className="text-3xl md:text-4xl font-bold mb-4 relative z-10">Need a Custom Setup?</h2>
-          <p className="text-gray-400 mb-10 max-w-xl mx-auto relative z-10 text-lg">
-            Don't see a package that fits? Whether it's a multi-day summit, an outdoor team-building event, or unique catering requirements, our team can craft a bespoke proposal for you.
-          </p>
           <button 
-            onClick={() => navigate('/proposal')} 
-            className="bg-[#FFB700] text-black px-8 py-4 rounded-full text-sm font-bold uppercase tracking-widest hover:bg-white transition-colors relative z-10 shadow-lg active:scale-95"
+            onClick={() => navigate('/proposal')}
+            className="w-full md:w-auto bg-[#FFB700] hover:bg-white text-black px-8 py-3.5 rounded-full text-xs font-bold uppercase tracking-widest transition-colors shadow-lg whitespace-nowrap active:scale-95 relative z-10"
           >
-            Submit Custom Request
+            Request Custom Quote
           </button>
         </div>
       </section>
 
+      {/* PREMIUM CARD GRID (Matches RoomsPage.tsx Architecture) */}
+      <section className="max-w-[1600px] mx-auto relative z-10 min-h-[40vh]">
+        {isLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-pulse">
+             {[1, 2, 3, 4].map(i => (
+                <div key={i} className="bg-white rounded-[20px] overflow-hidden border border-gray-200 flex flex-col">
+                  <div className="md:hidden w-full h-[400px] bg-gray-200 flex flex-col justify-end p-5 pb-20">
+                     <div className="h-6 bg-white/40 rounded w-3/4 mb-3"></div>
+                     <div className="h-4 bg-white/40 rounded w-1/2 mb-4"></div>
+                  </div>
+                  <div className="hidden md:block h-56 w-full bg-gray-200"></div>
+                  <div className="hidden md:flex p-5 flex-col flex-grow">
+                    <div className="h-6 bg-gray-200 rounded w-3/4 mb-3"></div>
+                    <div className="h-8 bg-gray-200 rounded w-1/2 mb-4"></div>
+                    <div className="mt-auto pt-4 flex gap-4">
+                       <div className="flex-1 h-10 bg-gray-100 rounded"></div>
+                       <div className="flex-1 h-10 bg-gray-100 rounded"></div>
+                    </div>
+                  </div>
+                </div>
+             ))}
+          </div>
+        ) : error ? (
+          <div className="max-w-3xl mx-auto text-center py-20 bg-white rounded-3xl border border-gray-200 shadow-sm mt-8">
+            <AlertTriangle className="mx-auto w-12 h-12 text-yellow-500 mb-4" />
+            <h3 className="text-xl font-bold text-gray-900 mb-2">Unavailable</h3>
+            <p className="text-gray-500">{error}</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <AnimatePresence mode='popLayout'>
+              {packages.map((pkg) => (
+                <motion.div 
+                  layout 
+                  initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} 
+                  key={pkg._id} 
+                  className="bg-white rounded-[20px] overflow-hidden border border-gray-200 flex flex-col shadow-sm hover:shadow-md transition-all"
+                >
+                  
+                  {/* ====== MOBILE VIEW ====== */}
+                  <div className="md:hidden relative w-full h-[400px] flex flex-col group cursor-pointer" onClick={() => navigate(`/corporate/${pkg._id}`)}>
+                    <div className="absolute inset-0">
+                      <img src={pkg.image} alt={pkg.packageType} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+                    </div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent pointer-events-none z-10" />
+                    
+                    <div className="absolute top-4 left-4 z-20">
+                       <span className="bg-black/70 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest shadow-sm">
+                         Corporate
+                       </span>
+                    </div>
+
+                    <div className="absolute bottom-14 left-0 right-0 px-5 pb-4 z-20 text-white">
+                      <div className="flex justify-between items-end mb-3">
+                        <div className="flex-1 pr-2">
+                          <h3 className="text-2xl font-bold leading-tight drop-shadow-md mb-1 truncate">{pkg.packageType}</h3>
+                        </div>
+                      </div>
+                      <div className="flex justify-between items-end">
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] text-gray-200">
+                           <span className="flex items-center gap-1.5 bg-white/20 px-2.5 py-1.5 rounded-lg backdrop-blur-md border border-white/10">
+                             <Users size={12}/> {pkg.minGuests} - {pkg.maxCapacity} Pax
+                           </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-lg font-black tracking-tight">KSh {pkg.pricePerPerson.toLocaleString()}</span>
+                          <span className="text-[10px] text-gray-300 block uppercase tracking-wider">/ Person</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="absolute bottom-0 left-0 right-0 h-14 bg-white flex border-t border-gray-100 z-20">
+                      <button onClick={(e) => { e.stopPropagation(); navigate(`/corporate/${pkg._id}`); }} className="flex-1 h-full flex justify-center items-center text-sm text-gray-600 font-bold hover:bg-gray-50 border-r border-gray-100 transition-colors">
+                        Details
+                      </button>
+                      <button onClick={(e) => { e.stopPropagation(); navigate(`/corporate/${pkg._id}`); }} className="flex-1 h-full flex justify-center items-center text-sm text-black font-black hover:bg-gray-50 transition-colors">
+                        Book Now
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* ====== DESKTOP VIEW ====== */}
+                  <div className="hidden md:block relative flex-shrink-0 h-56 w-full group cursor-pointer" onClick={() => navigate(`/corporate/${pkg._id}`)}>
+                    <img src={pkg.image} alt={pkg.packageType} className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
+                    
+                    <div className="absolute bottom-3 right-3 z-20 bg-white px-3 py-1.5 rounded-md shadow-md text-gray-900 font-bold text-sm flex items-baseline gap-1 border border-gray-100">
+                      KSh {pkg.pricePerPerson.toLocaleString()} <span className="text-[10px] text-gray-500 font-normal uppercase">/Person</span>
+                    </div>
+                    
+                    <div className="absolute top-3 left-3 z-20 bg-black/70 backdrop-blur-sm text-white px-2 py-1 rounded text-[10px] font-bold uppercase tracking-widest shadow-sm">
+                      Corporate
+                    </div>
+                  </div>
+
+                  <div className="hidden md:flex p-5 flex-col flex-grow relative z-20 bg-white">
+                    <h3 className="text-lg font-bold text-gray-900 mb-3 truncate" title={pkg.packageType}>{pkg.packageType}</h3>
+                    
+                    <div className="inline-flex items-center border border-gray-200 bg-gray-50 rounded text-xs text-gray-600 px-3 py-1 mb-3 w-max font-medium">
+                      Capacity: {pkg.minGuests} - {pkg.maxCapacity} Pax
+                    </div>
+                    
+                    {pkg.features.length > 0 && (
+                      <div className="text-[11px] text-gray-400 font-medium mb-4 flex items-center gap-2 truncate">
+                        {pkg.features.slice(0, 3).join(' • ')} {pkg.features.length > 3 && '...'}
+                      </div>
+                    )}
+                    
+                    <p className="text-gray-500 text-sm mb-4 line-clamp-2" title={pkg.description}>
+                      {pkg.description}
+                    </p>
+                    
+                    <div className="flex border-t border-gray-100 mt-auto pt-4">
+                      <button 
+                        onClick={() => navigate(`/corporate/${pkg._id}`)} 
+                        className="flex-1 py-2 flex justify-center items-center gap-2 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors border-r border-gray-100 rounded-l-md"
+                      >
+                        Details
+                      </button>
+                      <button 
+                        onClick={() => navigate(`/corporate/${pkg._id}`)} 
+                        className="flex-1 py-2 flex justify-center items-center gap-2 text-sm text-black font-bold hover:bg-gray-50 transition-colors rounded-r-md"
+                      >
+                        Book Now
+                      </button>
+                    </div>
+                  </div>
+                  
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
+      </section>
+      
     </div>
   );
 };

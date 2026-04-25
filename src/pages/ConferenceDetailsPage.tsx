@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { parseISO, isValid, format, startOfDay, addDays, isBefore, isAfter, isSameDay } from 'date-fns';
+import { parseISO, isValid, format, startOfDay, addDays, isBefore, isAfter, isSameDay, eachDayOfInterval } from 'date-fns';
 import { 
   ArrowLeft, CheckCircle, AlertTriangle, Share, X, 
   ChevronLeft, ChevronRight, ChevronDown, Search,
@@ -87,6 +87,7 @@ const ConferenceDetailsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [unavailableDates, setUnavailableDates] = useState<Date[]>([]);
 
   const [showGallery, setShowGallery] = useState(false);
   const [isMobileFormOpen, setIsMobileFormOpen] = useState(false);
@@ -100,7 +101,6 @@ const ConferenceDetailsPage: React.FC = () => {
   const [endDate, setEndDate] = useState<Date | null>(initialDate);
   const [viewDate, setViewDate] = useState<Date>(startDate || startOfDay(new Date()));
   
-  // Guests starts as empty string to not pre-fill
   const [guests, setGuests] = useState<number | string>(''); 
   const [fullName, setFullName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
@@ -141,12 +141,13 @@ const ConferenceDetailsPage: React.FC = () => {
   const selectedCountry = useMemo(() => countries.find(c => c.code === countryCode) || { name: 'Kenya', code: '+254', flag: '🇰🇪' }, [countries, countryCode]);
 
   useEffect(() => {
-    const fetchPackage = async () => {
+    const fetchPackageDetailsAndDates = async () => {
       if (!packageId) return;
       setIsLoading(true);
       setError(null);
       
       try {
+        // Fetch package details
         const res = await fetch(`${BACKEND_URL}/api/conferences/${packageId}`);
         if (!res.ok) throw new Error("Unable to retrieve package details.");
         
@@ -179,12 +180,26 @@ const ConferenceDetailsPage: React.FC = () => {
             ? packageData.features.split(',').map((f: string) => f.trim()) 
             : (Array.isArray(packageData.features) ? packageData.features : []),
           gallery: gallery,
-          // Fallbacks applied: 10 for min, 50 for max if payload sends 0 or null
           minGuests: packageData.min_pax || packageData.minGuests || 10,
           maxCapacity: packageData.max_pax || packageData.maxCapacity || 50 
         };
         
         setPkg(mappedPkg);
+
+        // Fetch unavailable dates
+        try {
+          const datesRes = await fetch(`${BACKEND_URL}/api/conferences/${packageId}/unavailable-dates`);
+          if (datesRes.ok) {
+            const datesData = await datesRes.json();
+            if (datesData.status === 'success' && Array.isArray(datesData.data)) {
+              const parsedDates = datesData.data.map((dateStr: string) => startOfDay(parseISO(dateStr)));
+              setUnavailableDates(parsedDates);
+            }
+          }
+        } catch (dateError) {
+          console.error("Failed to fetch unavailable dates", dateError);
+          // Non-blocking error, allow the package to load even if dates fail
+        }
 
       } catch (err: any) {
         setPkg(null);
@@ -193,7 +208,8 @@ const ConferenceDetailsPage: React.FC = () => {
         setIsLoading(false);
       }
     };
-    fetchPackage();
+    
+    fetchPackageDetailsAndDates();
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [packageId]);
 
@@ -226,13 +242,25 @@ const ConferenceDetailsPage: React.FC = () => {
       if (isBefore(currentDate, startDate)) {
         setStartDate(currentDate);
       } else {
-        setEndDate(currentDate);
-        setIsCalendarOpen(false);
+        // Validate that no blocked dates exist within the selected range
+        const range = eachDayOfInterval({ start: startDate, end: currentDate });
+        const hasBlockedDateInRange = range.some(day => 
+          unavailableDates.some(blockedDate => isSameDay(day, blockedDate))
+        );
+
+        if (hasBlockedDateInRange) {
+          setToastMessage("Your selected range includes unavailable dates.");
+          setTimeout(() => setToastMessage(null), 3500);
+          setStartDate(currentDate); // Reset start date to the newly clicked date
+          setEndDate(null);
+        } else {
+          setEndDate(currentDate);
+          setIsCalendarOpen(false);
+        }
       }
     }
   };
 
-  // Safe input handling for guest numbers
   const handleGuestChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     if (val === '') {
@@ -298,6 +326,8 @@ const ConferenceDetailsPage: React.FC = () => {
     for (let i = 1; i <= daysInMonth; i++) {
       const currentDate = startOfDay(new Date(year, month, i));
       const isPast = isBefore(currentDate, today);
+      const isBlocked = unavailableDates.some(blockedDate => isSameDay(currentDate, blockedDate));
+      const isDisabled = isPast || isBlocked;
       
       const isSelectedStart = startDate && isSameDay(currentDate, startDate);
       const isSelectedEnd = endDate && isSameDay(currentDate, endDate);
@@ -306,8 +336,9 @@ const ConferenceDetailsPage: React.FC = () => {
       let bgClass = "bg-transparent";
       let textClass = "text-gray-900 cursor-pointer hover:border-black";
 
-      if (isPast) { 
+      if (isDisabled) { 
         textClass = "text-gray-300 cursor-not-allowed line-through"; 
+        bgClass = isBlocked ? "bg-gray-50" : "bg-transparent";
       } else if (isSelectedStart || isSelectedEnd) { 
         bgClass = "bg-[#FFB700]"; 
         textClass = "text-black font-bold border-[#FFB700]"; 
@@ -318,7 +349,7 @@ const ConferenceDetailsPage: React.FC = () => {
 
       days.push(
         <button 
-          key={i} type="button" disabled={isPast} 
+          key={i} type="button" disabled={isDisabled} 
           onClick={() => handleDateSelection(currentDate)} 
           className={`w-10 h-10 flex items-center justify-center rounded-full text-sm border border-transparent transition-all ${bgClass} ${textClass}`}
         >
