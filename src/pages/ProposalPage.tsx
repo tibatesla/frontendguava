@@ -126,17 +126,15 @@ const ProposalPage: React.FC = () => {
       const response = await fetch(`${BACKEND_URL}/api/proposals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // --- UPDATED PAYLOAD: Strictly matching the Express/Mongoose Schema ---
         body: JSON.stringify({
-          companyName: formData.companyName,
-          contactName: formData.contactName,
+          client_name: formData.companyName || formData.contactName,
           email: formData.email,
           phone: formData.phone,
-          eventType: formData.eventType,
-          estimatedGuests: Number(formData.estimatedGuests),
-          preferredStartDate: startDate.toISOString(),
-          preferredEndDate: endDate ? endDate.toISOString() : startDate.toISOString(),
-          proposalDetails: formData.requirements,
-          packageId: null
+          event_type: formData.eventType,
+          pax: Number(formData.estimatedGuests),
+          event_date: startDate.toISOString(),
+          notes: formData.requirements
         }),
       });
 
