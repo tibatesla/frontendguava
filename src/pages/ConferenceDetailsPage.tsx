@@ -2,12 +2,16 @@ import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { parseISO, isValid, format, startOfDay, addDays, isBefore, isAfter, isSameDay } from 'date-fns';
-import { ArrowLeft, CheckCircle, AlertTriangle, Share, X, ChevronLeft, ChevronRight, ChevronDown, Search } from 'lucide-react';
+import { 
+  ArrowLeft, CheckCircle, AlertTriangle, Share, X, 
+  ChevronLeft, ChevronRight, ChevronDown, Search,
+  MapPin, LayoutGrid
+} from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
-// Updated Interface
+// --- Interfaces ---
 interface ConferencePackage {
   _id: string;
   packageType: string;
@@ -56,7 +60,8 @@ const generatePackageSchema = (pkg: ConferencePackage) => {
 const PackageSkeleton: React.FC = () => (
   <div className="pt-32 pb-24 px-6 md:px-16 lg:px-40 max-w-[1600px] mx-auto animate-pulse">
     <div className="w-48 h-4 bg-gray-200 rounded mb-6"></div>
-    <div className="w-3/4 md:w-1/2 h-10 bg-gray-200 rounded mb-8"></div>
+    <div className="w-3/4 md:w-1/2 h-10 bg-gray-200 rounded mb-4"></div>
+    <div className="w-1/3 h-4 bg-gray-200 rounded mb-8"></div>
     <div className="h-[60vh] bg-gray-200 rounded-2xl mb-12"></div>
     <div className="flex flex-col lg:flex-row gap-12">
       <div className="w-full lg:w-[65%] space-y-8">
@@ -94,7 +99,9 @@ const ConferenceDetailsPage: React.FC = () => {
   const [startDate, setStartDate] = useState<Date | null>(initialDate);
   const [endDate, setEndDate] = useState<Date | null>(initialDate);
   const [viewDate, setViewDate] = useState<Date>(startDate || startOfDay(new Date()));
-  const [guests, setGuests] = useState<number>(initialState?.guests || 10);
+  
+  // Guests starts as empty string to not pre-fill
+  const [guests, setGuests] = useState<number | string>(''); 
   const [fullName, setFullName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
@@ -172,20 +179,12 @@ const ConferenceDetailsPage: React.FC = () => {
             ? packageData.features.split(',').map((f: string) => f.trim()) 
             : (Array.isArray(packageData.features) ? packageData.features : []),
           gallery: gallery,
-          minGuests: packageData.minGuests || 1,
-          maxCapacity: packageData.max_pax || packageData.maxCapacity || 100 
+          // Fallbacks applied: 10 for min, 50 for max if payload sends 0 or null
+          minGuests: packageData.min_pax || packageData.minGuests || 10,
+          maxCapacity: packageData.max_pax || packageData.maxCapacity || 50 
         };
         
         setPkg(mappedPkg);
-        
-        // Auto-fill logic from backend dev instructions
-        if (!initialState?.guests) {
-            setGuests(mappedPkg.maxCapacity);
-        } else if (guests > mappedPkg.maxCapacity) {
-            setGuests(mappedPkg.maxCapacity);
-        } else if (guests < mappedPkg.minGuests) {
-            setGuests(mappedPkg.minGuests);
-        }
 
       } catch (err: any) {
         setPkg(null);
@@ -233,21 +232,42 @@ const ConferenceDetailsPage: React.FC = () => {
     }
   };
 
+  // Safe input handling for guest numbers
   const handleGuestChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let val = Number(e.target.value);
-    if (pkg && val > pkg.maxCapacity) {
-      val = pkg.maxCapacity;
+    const val = e.target.value;
+    if (val === '') {
+      setGuests('');
+      return;
+    }
+    const numVal = Number(val);
+    if (pkg && numVal > pkg.maxCapacity) {
+      setGuests(pkg.maxCapacity);
       setToastMessage(`Maximum capacity allowed is ${pkg.maxCapacity} guests.`);
       setTimeout(() => setToastMessage(null), 3500);
+    } else {
+      setGuests(numVal);
     }
-    setGuests(val);
+  };
+
+  const handleGuestBlur = () => {
+    if (guests !== '' && pkg && Number(guests) < pkg.minGuests) {
+      setGuests(pkg.minGuests);
+      setToastMessage(`Minimum ${pkg.minGuests} guests required for this package.`);
+      setTimeout(() => setToastMessage(null), 3500);
+    }
   };
 
   const handleBookingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!startDate) return alert("Please select an event date.");
-    if (guests < (pkg?.minGuests || 1)) return alert(`Minimum ${pkg?.minGuests} guests required for this package.`);
-    if (guests > (pkg?.maxCapacity || 100)) return alert(`Maximum ${pkg?.maxCapacity} guests allowed for this package.`);
+    
+    const guestCount = Number(guests);
+    if (guests === '' || guestCount < (pkg?.minGuests || 10)) {
+        return alert(`Minimum ${pkg?.minGuests || 10} guests required for this package.`);
+    }
+    if (guestCount > (pkg?.maxCapacity || 50)) {
+        return alert(`Maximum ${pkg?.maxCapacity || 50} guests allowed for this package.`);
+    }
     
     const fullPhoneNumber = `${countryCode}${phone.trim()}`;
     const finalEndDate = endDate || startDate;
@@ -258,7 +278,7 @@ const ConferenceDetailsPage: React.FC = () => {
         item: { _id: pkg?._id, title: pkg?.packageType, price: pkg?.pricePerPerson, gallery: pkg?.gallery },
         checkIn: startDate.toISOString(), 
         checkOut: finalEndDate.toISOString(),
-        guests: guests,
+        guests: guestCount,
         fullName,
         email,
         phone: fullPhoneNumber
@@ -322,7 +342,7 @@ const ConferenceDetailsPage: React.FC = () => {
     <>
       <div className="flex items-baseline gap-2 mb-6">
         <span className="text-2xl font-bold text-gray-900">KSh {pkg?.pricePerPerson.toLocaleString()}</span>
-        <span className="text-gray-600 text-[10px] uppercase tracking-widest font-bold">/ Person</span>
+        <span className="text-gray-600 text-sm">/ person</span>
       </div>
 
       <form onSubmit={handleBookingSubmit} className="flex flex-col gap-4">
@@ -352,17 +372,32 @@ const ConferenceDetailsPage: React.FC = () => {
                     <button type="button" onClick={() => setViewDate(addDays(viewDate, 32))} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 z-10"><ChevronRight size={20}/></button>
                   </div>
                   <div className="pt-2">{renderMonth(viewDate.getFullYear(), viewDate.getMonth())}</div>
+                  <div className="flex justify-end mt-4 pt-4 border-t border-gray-100">
+                    <button type="button" onClick={() => { setStartDate(null); setEndDate(null); }} className="text-sm font-bold underline text-gray-600 hover:text-black">
+                      Clear dates
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          <div className="p-3 border-b border-gray-400">
+          <div className="p-3 w-full border-b border-gray-400">
             <div className="flex justify-between items-center mb-1">
               <label className="block text-[10px] font-bold uppercase text-gray-700">Attendees</label>
-              <span className="text-[10px] text-gray-500">Max: {pkg?.maxCapacity}</span>
+              <span className="text-[10px] text-gray-500">Min: {pkg?.minGuests} | Max: {pkg?.maxCapacity}</span>
             </div>
-            <input type="number" min={pkg?.minGuests} max={pkg?.maxCapacity} value={guests} onChange={handleGuestChange} className="w-full text-sm outline-none bg-transparent" required />
+            <input 
+              type="number" 
+              min={pkg?.minGuests} 
+              max={pkg?.maxCapacity} 
+              value={guests} 
+              onChange={handleGuestChange} 
+              onBlur={handleGuestBlur}
+              placeholder={`Enter guests (min ${pkg?.minGuests})`}
+              className="w-full text-sm outline-none bg-transparent placeholder-gray-400" 
+              required 
+            />
           </div>
           
           <div className="p-3 border-b border-gray-400">
@@ -409,16 +444,16 @@ const ConferenceDetailsPage: React.FC = () => {
           </div>
         </div>
 
-        <button type="submit" className="w-full bg-[#FFB700] hover:bg-yellow-500 text-black font-bold py-4 rounded-xl transition-colors shadow-md active:scale-95 mt-2">
-          Proceed to Checkout
+        <button type="submit" className="w-full bg-[#FFB700] hover:bg-yellow-500 text-black font-bold py-3.5 rounded-xl transition-colors duration-300 text-lg shadow-md active:scale-95 mt-2">
+          Reserve Package
         </button>
 
-        <div className="flex justify-between items-center font-bold text-lg pt-4 border-t border-gray-100">
+        <div className="flex justify-between items-center font-bold text-lg pt-6 mt-4 border-t border-gray-200">
           <span>Estimated Total</span>
           <span>
             KSh {
-              pkg ? (() => {
-                const total = pkg.pricePerPerson * guests;
+              pkg && guests !== '' ? (() => {
+                const total = pkg.pricePerPerson * Number(guests);
                 return total.toLocaleString();
               })() : 0
             }
@@ -485,7 +520,7 @@ const ConferenceDetailsPage: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <div className="min-h-screen bg-white pb-[200px] lg:pb-24 pt-32 px-6 md:px-16 lg:px-40 max-w-[1600px] mx-auto relative">
+      <div className="min-h-screen bg-white pb-[200px] lg:pb-0">
         <Helmet>
           <title>{pkg.packageType} | Corporate Events at Guava Resort</title>
           <meta name="description" content={(pkg?.description || '').substring(0, 150)} />
@@ -499,84 +534,117 @@ const ConferenceDetailsPage: React.FC = () => {
           </script>
         </Helmet>
         
-        <div className="lg:hidden absolute top-0 left-0 right-0 h-[45vh] w-full group">
+        {/* Mobile Header Image Slider */}
+        <div className="lg:hidden relative h-[55vh] md:h-[65vh] w-full group">
           <AnimatePresence initial={false}>
             <motion.img 
-              key={mobileImgIndex} src={pkg.gallery[mobileImgIndex]?.url} 
+              key={mobileImgIndex} src={pkg.gallery[mobileImgIndex]?.url || 'https://placehold.co/800x600/eeeeee/a3a3a3?text=Venue'} 
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} 
               alt="Venue" className="absolute inset-0 w-full h-full object-cover bg-gray-100" onClick={() => setShowGallery(true)} 
             />
           </AnimatePresence>
-          <div className="absolute top-6 left-4 right-4 flex justify-between items-center z-[999]">
+          <div className="absolute top-0 left-0 right-0 p-4 pt-10 flex justify-between items-center z-30 bg-gradient-to-b from-black/40 to-transparent">
             <button onClick={() => navigate('/corporate')} className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md text-gray-900 hover:bg-white active:scale-95"><ArrowLeft size={20} /></button>
             <button onClick={handleShare} className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md text-gray-900 hover:bg-white active:scale-95"><Share size={18} /></button>
           </div>
           {pkg.gallery.length > 1 && (
             <>
-              <button onClick={(e) => { e.stopPropagation(); setMobileImgIndex(prev => prev === 0 ? pkg.gallery.length - 1 : prev - 1); }} className="absolute left-4 top-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center shadow-md z-20 text-gray-900"><ChevronLeft size={20} /></button>
-              <button onClick={(e) => { e.stopPropagation(); setMobileImgIndex(prev => prev === pkg.gallery.length - 1 ? 0 : prev + 1); }} className="absolute right-4 top-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center shadow-md z-20 text-gray-900"><ChevronRight size={20} /></button>
+              <button onClick={(e) => { e.stopPropagation(); setMobileImgIndex(prev => prev === 0 ? pkg.gallery.length - 1 : prev - 1); }} className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center shadow-md z-20 text-gray-900"><ChevronLeft size={20} /></button>
+              <button onClick={(e) => { e.stopPropagation(); setMobileImgIndex(prev => prev === pkg.gallery.length - 1 ? 0 : prev + 1); }} className="absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center shadow-md z-20 text-gray-900"><ChevronRight size={20} /></button>
+              <div className="absolute bottom-8 left-0 right-0 flex justify-center gap-1.5 z-20">
+                {pkg.gallery.map((_, idx) => <div key={idx} className={`h-1.5 rounded-full transition-all ${mobileImgIndex === idx ? 'w-3 bg-white' : 'w-1.5 bg-white/60'}`} />)}
+              </div>
             </>
           )}
         </div>
 
-        <div className="hidden lg:block">
-          <button onClick={() => navigate('/corporate')} className="text-gray-500 hover:text-black flex items-center gap-2 text-xs font-bold uppercase tracking-widest mb-6 transition-colors">
-            <ArrowLeft size={16} /> Back to Packages
-          </button>
-          <div className="flex justify-between items-start mb-8">
-            <h1 className="text-4xl md:text-5xl font-bold text-gray-900">{pkg.packageType}</h1>
-            <button onClick={handleShare} className="flex items-center gap-2 hover:bg-gray-100 px-4 py-2 rounded-lg transition-colors text-sm font-bold underline"><Share size={16} /> Share</button>
-          </div>
+        {/* Mobile Header Title */}
+        <div className="lg:hidden relative -mt-6 bg-white rounded-t-[32px] pt-8 px-6 pb-6 z-20 shadow-[0_-8px_30px_rgba(0,0,0,0.1)]">
+          <h1 className="text-[28px] font-bold text-gray-900 leading-tight mb-2">{pkg.packageType}</h1>
+          <p className="text-[15px] font-medium text-gray-800 mb-1">Corporate Events at Guava</p>
+          <p className="text-[15px] text-gray-600 mb-2">Up to {pkg.maxCapacity} attendees · Premium amenities</p>
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-12 relative mt-[40vh] lg:mt-0">
-          <div className="w-full lg:w-[65%]">
-            <div className="hidden lg:grid gap-2 h-[450px] rounded-2xl overflow-hidden mb-8 group bg-gray-100 cursor-pointer" onClick={() => setShowGallery(true)}>
-              {pkg.gallery.length > 1 ? (
-                 <div className="grid grid-cols-3 grid-rows-2 gap-2 h-full">
-                    <div className="col-span-2 row-span-2 overflow-hidden"><img src={pkg.gallery[0]?.url} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" /></div>
-                    <div className="col-span-1 row-span-1 overflow-hidden"><img src={pkg.gallery[1]?.url} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" /></div>
-                    <div className="col-span-1 row-span-1 overflow-hidden relative">
-                      <img src={pkg.gallery[2]?.url || pkg.gallery[0]?.url} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
-                      <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center text-white font-bold transition-colors hover:bg-black/40">
-                        <span className="text-base tracking-wide uppercase">Click to view more</span>
-                        {pkg.gallery.length > 3 && <span className="text-2xl mt-1">+{pkg.gallery.length - 3}</span>}
-                      </div>
+        <main className="lg:pt-32 pb-8 px-6 md:px-16 lg:px-40 max-w-[1600px] mx-auto">
+          {/* Desktop Header & Bento Collage */}
+          <div className="hidden lg:block">
+            <button onClick={() => navigate('/corporate')} className="text-gray-500 hover:text-black flex items-center gap-2 text-xs font-bold uppercase tracking-widest mb-6 transition-colors">
+              <ArrowLeft size={16} /> Back to Packages
+            </button>
+            <div className="flex justify-between items-start mb-2">
+              <h1 className="text-4xl font-bold text-gray-900">{pkg.packageType}</h1>
+              <button onClick={handleShare} className="flex items-center gap-2 hover:bg-gray-100 px-4 py-2 rounded-lg transition-colors text-sm font-bold underline"><Share size={16} /> Share</button>
+            </div>
+
+            {/* Location Marker Aligned with Rooms */}
+            <div className="flex items-center gap-2 text-sm text-gray-600 font-medium mb-6">
+              <span className="flex items-center gap-1.5 text-gray-900 font-medium">
+                <MapPin size={16} className="text-[#FFB700]"/> Butere, Kakamega County
+              </span>
+            </div>
+
+            {/* Desktop Bento Grid matched to Room Page */}
+            {pkg.gallery.length > 0 && (
+              <div className={`relative grid gap-2 h-[60vh] rounded-2xl overflow-hidden mb-12 bg-gray-100 ${pkg.gallery.length >= 5 ? 'grid-cols-4 grid-rows-2' : 'grid-cols-2 grid-rows-1'}`}>
+                <div className={`${pkg.gallery.length >= 5 ? 'col-span-2 row-span-2' : 'col-span-1 row-span-1'} h-full cursor-pointer overflow-hidden group`} onClick={() => setShowGallery(true)}>
+                  <img src={pkg.gallery[0]?.url} alt="Main" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                </div>
+                
+                {pkg.gallery.length >= 5 ? (
+                  pkg.gallery.slice(1, 5).map((img, idx) => (
+                    <div key={idx} className="col-span-1 row-span-1 h-full cursor-pointer overflow-hidden group" onClick={() => setShowGallery(true)}>
+                      <img src={img?.url} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                     </div>
-                 </div>
-              ) : (
-                <img src={pkg.gallery[0]?.url} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
-              )}
+                  ))
+                ) : (
+                  pkg.gallery.slice(1, 2).map((img, idx) => (
+                    <div key={idx} className="col-span-1 row-span-1 h-full cursor-pointer overflow-hidden group" onClick={() => setShowGallery(true)}>
+                      <img src={img?.url} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    </div>
+                  ))
+                )}
+                
+                <button onClick={() => setShowGallery(true)} className="absolute bottom-6 right-6 z-20 bg-white border border-gray-900 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 hover:bg-gray-100 transition-colors shadow-md">
+                  <LayoutGrid size={16} /> Show all photos
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col lg:flex-row gap-12 relative">
+            <div className="w-full lg:w-[65%]">
+              
+              <div className="hidden lg:block pb-6 border-b border-gray-200">
+                <h2 className="text-2xl font-bold text-gray-900 mb-1">Corporate Events at Guava</h2>
+                <p className="text-gray-600">Up to {pkg.maxCapacity} attendees · Premium amenities</p>
+              </div>
+
+              <div className="py-8 border-b border-gray-200 border-t lg:border-t-0">
+                <h2 className="text-xl font-bold text-gray-900 mb-4">About this package</h2>
+                <p className="text-gray-600 leading-relaxed whitespace-pre-line">{pkg.description}</p>
+              </div>
+
+              <div className="py-8">
+                <h2 className="text-xl font-bold text-gray-900 mb-6">Included Features</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-6 gap-x-8">
+                  {pkg.features?.map((feature, idx) => (
+                    <div key={idx} className="flex items-start gap-4 text-gray-800 font-medium">
+                      <CheckCircle size={20} className="text-[#FFB700] shrink-0 mt-0.5" /><span>{feature}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="lg:hidden relative -mt-16 bg-white rounded-t-[32px] pt-8 px-0 pb-6 z-20">
-              <h1 className="text-[28px] font-bold text-gray-900 leading-tight mb-2">{pkg.packageType}</h1>
-            </div>
-
-            <div className="py-8 border-b border-gray-200 border-t lg:border-t-0">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">About this package</h2>
-              <p className="text-gray-600 leading-relaxed whitespace-pre-line">{pkg.description}</p>
-            </div>
-
-            <div className="py-8">
-              <h2 className="text-xl font-bold text-gray-900 mb-6">Included Features</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
-                {pkg.features?.map((feature, idx) => (
-                  <div key={idx} className="flex items-start gap-3 text-gray-800 font-medium">
-                    <CheckCircle size={20} className="text-[#FFB700] shrink-0 mt-0.5" /><span>{feature}</span>
-                  </div>
-                ))}
+            <div className="hidden lg:block w-[35%] relative" ref={calendarRef}>
+              <div className="sticky top-32 bg-white border border-gray-200 rounded-3xl p-6 shadow-xl">
+                {renderBookingForm()}
               </div>
             </div>
           </div>
+        </main>
 
-          <div className="hidden lg:block w-[35%] relative" ref={calendarRef}>
-            <div className="sticky top-32 bg-white border border-gray-200 rounded-3xl p-6 shadow-xl">
-              {renderBookingForm()}
-            </div>
-          </div>
-        </div>
-
+        {/* Mobile Sticky Booking Bar */}
         <div className="lg:hidden fixed bottom-[85px] left-4 right-4 bg-white border border-gray-200 p-3 px-4 z-[90] flex justify-between items-center shadow-[0_8px_30px_rgba(0,0,0,0.12)] rounded-2xl">
           <div className="flex flex-col">
             <span className="font-bold text-gray-900 text-[15px]">KSh {pkg.pricePerPerson.toLocaleString()}</span>
