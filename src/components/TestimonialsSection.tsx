@@ -9,7 +9,6 @@ interface Review {
   role: string;
   text: string;
   rating: number;
-  avatar_url?: string; 
 }
 
 interface FloatingImage {
@@ -21,31 +20,42 @@ interface FloatingImage {
   delay: number;
 }
 
-// --- DATA: Google Reviews Mockup (API Ready) ---
-const fallbackReviews: Review[] = [
+// --- DATA: Hardcoded Resort Reviews ---
+const staticReviews: Review[] = [
   { 
     id: "rev-1", 
     name: "Sarah Jenkins", 
     role: "Corporate Retreat", 
     text: "Guava Resort Butere exceeded all our expectations for our annual executive retreat. The transition to the Event Gardens was seamless. A true 5-star experience.", 
-    rating: 5, 
-    avatar_url: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=150&auto=format&fit=crop" 
+    rating: 5
   },
   { 
     id: "rev-2", 
     name: "David Ochieng", 
-    role: "Local Guide", 
-    text: "My family spent the weekend here and it was phenomenal. The staff treated us like royalty. We appreciated the proximity to the Nabongo Cultural Centre.", 
-    rating: 5, 
-    avatar_url: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=80&w=150&auto=format&fit=crop" 
+    role: "Family Vacation", 
+    text: "My family spent the weekend here and it was phenomenal. The staff treated us like royalty. The kids completely loved the play area and pool.", 
+    rating: 5
   },
   { 
     id: "rev-3", 
     name: "Amina Yusuf", 
     role: "Leisure Guest", 
     text: "The Executive Suite is beautifully designed, offering the perfect blend of modern luxury and serene privacy. An unforgettable getaway.", 
-    rating: 5, 
-    avatar_url: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?q=80&w=150&auto=format&fit=crop" 
+    rating: 5
+  },
+  {
+    id: "rev-4",
+    name: "Michael Waweru",
+    role: "Event Organizer",
+    text: "Hosting our conference here was the best decision. The facilities were top-notch, and the catering team ensured every guest was exceptionally well taken care of.",
+    rating: 5
+  },
+  {
+    id: "rev-5",
+    name: "Esther Wekesa",
+    role: "Weekend Getaway",
+    text: "A hidden gem! The food at the outdoor restaurant was exquisite, and the tranquil ambiance is exactly what we needed to escape the city.",
+    rating: 5
   }
 ];
 
@@ -120,35 +130,17 @@ const backgroundImages: FloatingImage[] = [
 ];
 
 const TestimonialsSection: React.FC = () => {
-  const [reviews, setReviews] = useState<Review[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
-
-  // Fetch Google Reviews (Placeholder for API logic)
-  useEffect(() => {
-    const fetchGoogleReviews = async () => {
-      try {
-        // Await Google API call here in the future
-        await new Promise(resolve => setTimeout(resolve, 1500)); 
-        setReviews(fallbackReviews);
-      } catch (error) {
-        setReviews(fallbackReviews);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchGoogleReviews();
-  }, []);
 
   // Auto-slide reviews
   useEffect(() => {
-    if (reviews.length === 0) return;
+    if (staticReviews.length === 0) return;
     const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % reviews.length);
+      setCurrentIndex((prev) => (prev + 1) % staticReviews.length);
     }, 8000);
     return () => clearInterval(timer);
-  }, [reviews]);
+  }, []);
 
   const handleImageError = (id: string) => {
     setImageErrors((prev) => ({ ...prev, [id]: true }));
@@ -159,8 +151,6 @@ const TestimonialsSection: React.FC = () => {
     visible: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } },
     exit: { opacity: 0, scale: 0.95, y: -10, transition: { duration: 0.4 } }
   };
-
-  if (loading) return null;
 
   return (
     <section className="relative bg-white py-24 min-h-[600px] md:min-h-[800px] overflow-hidden flex items-center justify-center">
@@ -205,9 +195,9 @@ const TestimonialsSection: React.FC = () => {
         {/* REVIEW CAROUSEL */}
         <div className="w-full relative min-h-[350px] flex items-center justify-center">
           <AnimatePresence mode="wait">
-            {reviews.length > 0 && (
+            {staticReviews.length > 0 && (
               <motion.div
-                key={reviews[currentIndex].id}
+                key={staticReviews[currentIndex].id}
                 variants={reviewVariants}
                 initial="hidden"
                 animate="visible"
@@ -227,18 +217,13 @@ const TestimonialsSection: React.FC = () => {
                 </div>
                 
                 <p className="text-lg md:text-2xl text-gray-800 font-serif leading-relaxed italic mb-8 max-w-2xl mx-auto">
-                  "{reviews[currentIndex].text}"
+                  "{staticReviews[currentIndex].text}"
                 </p>
 
                 <div className="flex flex-col items-center gap-4">
-                  <div className="h-16 w-16 rounded-full overflow-hidden ring-4 ring-gray-50 shadow-md bg-gray-100">
-                    {reviews[currentIndex].avatar_url && (
-                      <img src={reviews[currentIndex].avatar_url} alt={reviews[currentIndex].name} className="w-full h-full object-cover" />
-                    )}
-                  </div>
                   <div className="text-center">
-                    <h4 className="text-sm font-bold uppercase tracking-widest text-gray-900">{reviews[currentIndex].name}</h4>
-                    <p className="text-[11px] text-gray-500 uppercase tracking-wider mt-1">{reviews[currentIndex].role}</p>
+                    <h4 className="text-sm font-bold uppercase tracking-widest text-gray-900">{staticReviews[currentIndex].name}</h4>
+                    <p className="text-[11px] text-gray-500 uppercase tracking-wider mt-1">{staticReviews[currentIndex].role}</p>
                   </div>
                 </div>
 
@@ -249,7 +234,7 @@ const TestimonialsSection: React.FC = () => {
 
         {/* PAGINATION DOTS */}
         <div className="flex gap-2 mt-12 justify-center">
-          {reviews.map((_, i) => (
+          {staticReviews.map((_, i) => (
             <button 
               key={i} 
               onClick={() => setCurrentIndex(i)}

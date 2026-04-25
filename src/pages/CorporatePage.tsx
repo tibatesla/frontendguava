@@ -8,15 +8,15 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 interface ConferencePackage {
   _id: string;
-  title: string;
-  priceKsh: number;
+  packageType: string;
+  pricePerPerson: number;
   features: string[];
   image: string;
   minGuests: number;
+  maxCapacity: number;
 }
 
 // --- SEO, AEO & GEO DYNAMIC STRUCTURED DATA SCHEMA ---
-// Updated to accept the fetched packages and map them into an OfferCatalog
 const generateCorporateSchema = (packages: ConferencePackage[]) => {
   return JSON.stringify({
     "@context": "https://schema.org",
@@ -37,7 +37,6 @@ const generateCorporateSchema = (packages: ConferencePackage[]) => {
       "@type": "Country",
       "name": "Kenya"
     },
-    // Dynamically inject fetched packages for AI Answer Engines (AEO)
     "hasOfferCatalog": {
       "@type": "OfferCatalog",
       "name": "Conference Packages",
@@ -45,12 +44,12 @@ const generateCorporateSchema = (packages: ConferencePackage[]) => {
         "@type": "Offer",
         "itemOffered": {
           "@type": "Service",
-          "name": pkg.title,
+          "name": pkg.packageType,
           "description": pkg.features.join(', ') || "Corporate event package",
           "image": pkg.image
         },
         "priceCurrency": "KES",
-        "price": pkg.priceKsh,
+        "price": pkg.pricePerPerson,
         "position": index + 1
       }))
     }
@@ -72,7 +71,6 @@ const CorporatePage: React.FC = () => {
   const [activeMenu, setActiveMenu] = useState<'dates' | 'guests' | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  // Close menus on outside click
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
@@ -97,7 +95,6 @@ const CorporatePage: React.FC = () => {
         
         if (result.success && result.data && result.data.length > 0) {
           const mappedPackages: ConferencePackage[] = result.data.map((pkg: any) => {
-            // Safely handle file_url whether it is an array, a string, or null to prevent frontend crashes
             const rawUrl = Array.isArray(pkg.file_url) ? pkg.file_url[0] : pkg.file_url;
             
             const finalImage = (typeof rawUrl === 'string' && rawUrl.trim() !== '')
@@ -106,11 +103,12 @@ const CorporatePage: React.FC = () => {
 
             return {
               _id: String(pkg.id),
-              title: pkg.title,
-              priceKsh: Number(pkg.price_ksh) || 0,
+              packageType: pkg.package_type || 'Custom Package',
+              pricePerPerson: Number(pkg.price_per_person) || 0,
               features: typeof pkg.features === 'string' ? pkg.features.split(',').map((f: string) => f.trim()) : [],
               image: finalImage,
-              minGuests: 10 
+              minGuests: 10,
+              maxCapacity: Number(pkg.max_pax) || 0
             };
           });
           
@@ -194,13 +192,12 @@ const CorporatePage: React.FC = () => {
         <meta name="description" content="Host your next executive retreat or corporate event at Guava Resort Butere. Discover premium full-board conference packages and team-building venues in Kakamega County." />
         <meta name="keywords" content="Guava Resort Butere, Corporate events Kenya, Conference venues Kakamega, Team building venues, Executive retreat packages, Boardroom meetings Butere" />
         
-        {/* OpenGraph / Facebook - Enhanced for dynamic sharing */}
+        {/* OpenGraph / Facebook */}
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Guava Resort Butere" />
         <meta property="og:url" content="https://www.guavaresortbutere.com/corporate" />
         <meta property="og:title" content="Corporate Events & Conferences | Guava Resort" />
         <meta property="og:description" content="Discover premium corporate venues and customizable conference packages for your team. From intimate executive boardrooms to full-scale corporate summits." />
-        {/* Use the first fetched package image as the dynamic OG image if available, fallback to default */}
         <meta property="og:image" content={packages.length > 0 ? packages[0].image : "https://www.guavaresortbutere.com/images/corporate-hero-og.jpg"} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
@@ -219,7 +216,6 @@ const CorporatePage: React.FC = () => {
         
         <link rel="canonical" href="https://www.guavaresortbutere.com/corporate" />
         
-        {/* Inject dynamic JSON-LD containing the fetched packages */}
         {packages.length > 0 && (
           <script type="application/ld+json">
             {generateCorporateSchema(packages)}
@@ -279,7 +275,6 @@ const CorporatePage: React.FC = () => {
             </div>
           </div>
 
-          {/* DATES DROPDOWN */}
           <AnimatePresence>
             {activeMenu === 'dates' && (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute top-[calc(100%+12px)] left-0 w-full md:w-auto md:min-w-[700px] bg-white rounded-[32px] p-6 md:p-8 shadow-2xl border border-gray-100 z-50">
@@ -294,7 +289,6 @@ const CorporatePage: React.FC = () => {
               </motion.div>
             )}
 
-            {/* GUESTS DROPDOWN */}
             {activeMenu === 'guests' && (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="absolute top-[calc(100%+12px)] right-0 w-full md:w-[350px] bg-white rounded-[32px] p-8 shadow-2xl border border-gray-100 z-50">
                 <div className="flex items-center justify-between py-4">
@@ -338,19 +332,19 @@ const CorporatePage: React.FC = () => {
               <article key={pkg._id} className="bg-white rounded-[20px] overflow-hidden border border-gray-200 flex flex-col shadow-sm hover:shadow-xl transition-all duration-300 group">
                 
                 <div className="relative h-48 w-full overflow-hidden bg-gray-100">
-                  <img src={pkg.image} alt={`${pkg.title} venue setup`} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
+                  <img src={pkg.image} alt={`${pkg.packageType} venue setup`} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent"></div>
                   <div className="absolute bottom-4 left-4 text-white">
                     <span className="bg-white/20 backdrop-blur-md px-2 py-1 rounded text-[10px] font-bold uppercase tracking-widest mb-2 block w-fit border border-white/20">
                       Min {pkg.minGuests} Pax
                     </span>
-                    <h2 className="text-2xl font-bold">{pkg.title}</h2>
+                    <h2 className="text-2xl font-bold">{pkg.packageType}</h2>
                   </div>
                 </div>
 
                 <div className="p-6 flex flex-col flex-grow">
                   <div className="mb-6 pb-6 border-b border-gray-100">
-                    <span className="text-3xl font-black text-gray-900">Ksh {pkg.priceKsh.toLocaleString()}</span>
+                    <span className="text-3xl font-black text-gray-900">Ksh {pkg.pricePerPerson.toLocaleString()}</span>
                     <span className="text-xs text-gray-500 uppercase font-bold ml-1">/ Person</span>
                   </div>
                   
@@ -366,7 +360,7 @@ const CorporatePage: React.FC = () => {
                   <button 
                     onClick={() => navigate(`/corporate/${pkg._id}`, { state: { guests, eventDate: selectedDate?.toISOString() } })}
                     className="w-full py-4 bg-gray-50 hover:bg-black text-gray-900 hover:text-white border border-gray-200 hover:border-black rounded-xl text-sm font-bold uppercase tracking-widest transition-colors flex items-center justify-center gap-2 group/btn"
-                    aria-label={`View details for ${pkg.title}`}
+                    aria-label={`View details for ${pkg.packageType}`}
                   >
                     View Details
                     <ArrowRight size={16} className="group-hover/btn:translate-x-1 transition-transform" aria-hidden="true" />

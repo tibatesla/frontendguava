@@ -10,13 +10,50 @@ const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 interface ConferenceCheckoutState {
   bookingType: 'conference';
   item: { _id?: string; title: string; price: number; gallery?: { url: string }[] };
-  checkIn: string; // Using checkIn as the Event Date from the previous page
-  checkOut?: string; // Added to support multi-day checkout
+  checkIn: string; 
+  checkOut?: string; 
   guests: number;
   fullName: string;
   email: string;
   phone: string;
 }
+
+// --- SEO, AEO & GEO DYNAMIC STRUCTURED DATA SCHEMA ---
+// Implements ReserveAction and Reservation schema to provide clear transaction context to Answer Engines
+const generateCheckoutSchema = (item: any, totalAmount: number, eventDate: string) => {
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "ReserveAction",
+    "target": {
+      "@type": "EntryPoint",
+      "urlTemplate": "https://www.guavaresortbutere.com/conference-checkout",
+      "actionPlatform": [
+        "http://schema.org/DesktopWebPlatform",
+        "http://schema.org/MobileWebPlatform"
+      ]
+    },
+    "result": {
+      "@type": "Reservation",
+      "reservationFor": {
+        "@type": "Event",
+        "name": item.title || "Corporate Event",
+        "startDate": eventDate,
+        "location": {
+          "@type": "Hotel",
+          "name": "Guava Resort Butere",
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Butere",
+            "addressRegion": "Kakamega County",
+            "addressCountry": "KE"
+          }
+        }
+      },
+      "totalPrice": totalAmount,
+      "priceCurrency": "KES"
+    }
+  });
+};
 
 const ConferenceCheckoutPage: React.FC = () => {
   const location = useLocation();
@@ -150,7 +187,7 @@ const ConferenceCheckoutPage: React.FC = () => {
         const bookingPayload = {
           conferenceId: persistedState.item._id,
           guestDetails: { firstName, lastName, email: persistedState.email.trim(), phone: persistedState.phone.trim(), specialRequests: "None" },
-          bookingDetails: { checkInDate: backendEventDate, checkOutDate: backendCheckOutDate, attendees: guests }
+          bookingDetails: { checkInDate: backendEventDate, checkOutDate: backendCheckOutDate, numberOfPeople: guests }
         };
 
         const response = await fetch(`${BACKEND_URL}/api/conferences/book`, {
@@ -189,9 +226,24 @@ const ConferenceCheckoutPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
+      
+      {/* ════════ DYNAMIC SEO, AEO & OPEN GRAPH META TAGS ════════ */}
       <Helmet>
         <title>Secure Event Checkout | Guava Resort Butere</title>
+        <meta name="description" content="Secure your corporate event or conference package at Guava Resort Butere. Finalize guest count and secure payment." />
+        
+        {/* We keep noindex for checkout pages to prevent search engines from indexing empty state carts, 
+            but we still provide the schema below for Answer Engines evaluating the transaction entity. */}
         <meta name="robots" content="noindex, nofollow" />
+        
+        {/* Geo-tagging for local SEO context */}
+        <meta name="geo.region" content="KE" />
+        <meta name="geo.placename" content="Butere, Kakamega County" />
+        
+        {/* Inject dynamic JSON-LD containing the ReserveAction and Pricing data */}
+        <script type="application/ld+json">
+          {generateCheckoutSchema(persistedState.item, totalAmount, backendEventDate)}
+        </script>
       </Helmet>
       
       <main className="pt-32 px-4 md:px-16 lg:px-40 max-w-[1400px] mx-auto">

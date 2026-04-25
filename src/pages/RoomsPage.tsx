@@ -226,7 +226,13 @@ const RoomsPage: React.FC = () => {
       
       try {
         let fetchUrl = `${BACKEND_URL}/api/rooms`;
-        const response = await fetch(fetchUrl);
+        const response = await fetch(fetchUrl, {
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'ngrok-skip-browser-warning': '69420'
+          }
+        });
         if (!response.ok) throw new Error('Failed to fetch rooms from server.');
         
         const responseData = await response.json();
@@ -246,7 +252,11 @@ const RoomsPage: React.FC = () => {
             guests: room.capacity?.adults ? (room.capacity.adults + (room.capacity.children || 0)) : (room.maxGuests || 2),
             roomType: assignedRoomType, 
             images: room.images && room.images.length > 0
-              ? room.images.map((img: string) => img.startsWith('http') ? img : `${BACKEND_URL}${img}`)
+              ? room.images.map((img: string) => {
+                  if (img.startsWith('http')) return img;
+                  const cleanPath = img.startsWith('/') ? img.substring(1) : img;
+                  return `${BACKEND_URL}/${cleanPath}`;
+                })
               : ["https://placehold.co/1200x800/eeeeee/a3a3a3?text=Suite"],
             description: room.description || "A beautiful sanctuary tailored for your ultimate comfort.",
             amenities: room.amenities || ['High-speed Wi-Fi', 'Smart TV', 'Air Conditioning']
@@ -279,7 +289,9 @@ const RoomsPage: React.FC = () => {
           const availabilityChecks = await Promise.all(
             finalRooms.map(async (room) => {
               try {
-                const datesRes = await fetch(`${BACKEND_URL}/api/bookings/dates/${room.id}`);
+                const datesRes = await fetch(`${BACKEND_URL}/api/bookings/dates/${room.id}`, {
+                  headers: { 'ngrok-skip-browser-warning': '69420' }
+                });
                 if (!datesRes.ok) return { room, isAvailable: true };
                 
                 const datesData = await datesRes.json();
@@ -343,7 +355,7 @@ const RoomsPage: React.FC = () => {
     fetchRooms();
     window.scrollTo(0, 0);
   }, [hasActiveSearch, maxGuestsNeeded, searchParams]);
-
+  
   const clearSearch = () => {
     setInlineCheckIn(null);
     setInlineCheckOut(null);

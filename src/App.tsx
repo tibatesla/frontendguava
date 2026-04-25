@@ -30,6 +30,7 @@ const FaqPage = lazy(() => import('./pages/FaqPage'));
 const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
 const TermsOfServicePage = lazy(()=> import('./pages/TermsOfServicePage'));
 const ConferenceCheckoutPage = lazy(() => import('./pages/ConferenceCheckoutPage'));
+const PaymentErrorPage = lazy(() => import('./pages/PaymentErrorPage'));
 // Production UX Improvement: Automatically scroll to top on route change
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -68,6 +69,7 @@ function App() {
                 <Route path="/offer-checkout" element={<OfferCheckoutPage />} />
                 {/* Add the new paths that match the Payment Gateway callback URLs */}
                 <Route path="/payment-success" element={<PaymentSuccessPage />} />
+                <Route path="/payment-error" element={<PaymentErrorPage />} />
                 <Route path="/payment-failed" element={<PaymentFailedPage />} />
                 <Route path="/checkout/success" element={<PaymentSuccessPage />} />
                 <Route path="/checkout/failed" element={<PaymentFailedPage />} />

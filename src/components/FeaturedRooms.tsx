@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMaximize, faArrowRight, faCircleNotch, faExclamationTriangle } from '@fortawesome/free-solid-svg-icons';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 interface Room {
   id: string;
@@ -21,48 +21,56 @@ const FeaturedRooms: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const fetchFeaturedRooms = async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const res = await fetch(`${BACKEND_URL}/api/rooms`);
-        if (!res.ok) throw new Error('Failed to fetch rooms');
-        
-        const responseData = await res.json();
-        const roomsArray = responseData.data?.rooms || [];
+ useEffect(() => {
+  const fetchFeaturedRooms = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/rooms`, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': '69420' // Required for ngrok bypass
+        },
+      });
 
-        // Map the backend data and slice the first 3
-        const topRooms: Room[] = roomsArray.slice(0, 3).map((room: any) => {
-          const roomTitle = room.name || 'Luxury Suite';
-          const isTwin = roomTitle.toLowerCase().includes('twin');
-          const assignedBedType = isTwin ? 'Twin' : 'Standard';
-
-          return {
-            id: room.id || room._id,
-            category: room.category || room.type || 'Standard', 
-            title: roomTitle,
-            price: parseFloat(room.pricePerNightKsh) || 0,
-            sqft: room.sqft || 800,
-            guests: room.capacity?.adults ? (room.capacity.adults + (room.capacity.children || 0)) : (room.maxGuests || 2),
-            bedType: assignedBedType,
-            images: room.images && room.images.length > 0
-              ? room.images.map((img: string) => img.startsWith('http') ? img : `${BACKEND_URL}${img}`)
-              : []
-          };
-        });
-
-        setFeaturedRooms(topRooms);
-      } catch (err: any) {
-        console.error("Backend fetch failed:", err);
-        setError("Failed to load featured suites at this time.");
-      } finally {
-        setIsLoading(false);
+      // If ngrok or the server blocks the request, handle it gracefully
+      if (!res.ok) {
+        console.warn(`Fetch failed with status: ${res.status}`);
+        throw new Error('Could not connect to the booking service.');
       }
-    };
+      
+      const responseData = await res.json();
+      const roomsArray = responseData.data?.rooms || [];
 
-    fetchFeaturedRooms();
-  }, []);
+      const topRooms: Room[] = roomsArray.slice(0, 3).map((room: any) => {
+        const roomTitle = room.name || 'Luxury Suite';
+        return {
+          id: room.id || room._id,
+          category: room.category || room.type || 'Standard', 
+          title: roomTitle,
+          price: parseFloat(room.pricePerNightKsh) || 0,
+          sqft: room.sqft || 800,
+          guests: room.capacity?.adults ? (room.capacity.adults + (room.capacity.children || 0)) : (room.maxGuests || 2),
+          bedType: roomTitle.toLowerCase().includes('twin') ? 'Twin' : 'Standard',
+          images: room.images && room.images.length > 0
+            ? room.images.map((img: string) => img.startsWith('http') ? img : `${BACKEND_URL}${img}`)
+            : []
+        };
+      });
+
+      setFeaturedRooms(topRooms);
+    } catch (err: any) {
+      console.error("FeaturedRooms fetch error:", err);
+      setError("Suites are currently unavailable.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  fetchFeaturedRooms();
+}, []);
 
   return (
     <section className="bg-gray-50 py-24 px-6 md:px-12 lg:px-16">

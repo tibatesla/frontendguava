@@ -1,25 +1,21 @@
 import React, { useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Home, Calendar, ArrowRight, Phone } from 'lucide-react';
 import Footer from '../components/Footer';
 
 const PaymentSuccessPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const merchantId = searchParams.get('merchant_id');
 
   useEffect(() => {
-    // Ensure user starts at the top of the page
     window.scrollTo(0, 0);
-    
-    // Clear the specific pending booking to prevent duplicate submissions 
-    // if the user navigates back to the checkout page
     sessionStorage.removeItem('pending_booking');
   }, []);
 
   return (
     <div className="min-h-screen bg-white flex flex-col font-sans">
-  
-      
       <main className="flex-grow pt-32 md:pt-40 pb-20 px-4 md:px-6">
         <div className="max-w-3xl mx-auto">
           {/* Success Header Card */}
@@ -38,14 +34,22 @@ const PaymentSuccessPage: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               className="text-4xl md:text-5xl font-bold text-gray-900 mb-4 tracking-tight"
             >
-              Booking Confirmed
+              Payment Successful
             </motion.h1>
             
+            {merchantId && (
+              <motion.div 
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }}
+                className="inline-block bg-gray-100 px-4 py-2 rounded-lg mb-4"
+              >
+                <p className="text-sm font-bold text-gray-600 uppercase tracking-widest">Booking Reference Number</p>
+                <p className="text-xl font-black text-gray-900">{merchantId}</p>
+              </motion.div>
+            )}
+            
             <motion.p 
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="text-lg text-gray-600 max-w-xl mx-auto"
+              initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
+              className="text-lg text-gray-600 max-w-xl mx-auto mt-2"
             >
               Thank you for your payment. Your reservation at Guava Butere Resort is successfully secured. We've sent your receipt and check-in details to your email.
             </motion.p>
@@ -53,9 +57,7 @@ const PaymentSuccessPage: React.FC = () => {
 
           {/* Next Steps Grid */}
           <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
+            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
             className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12"
           >
             <div className="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 flex flex-col h-full">
@@ -88,17 +90,14 @@ const PaymentSuccessPage: React.FC = () => {
 
           {/* Primary Actions */}
           <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}
             className="flex flex-col sm:flex-row items-center justify-center gap-4"
           >
             <button 
               onClick={() => navigate('/')}
               className="w-full sm:w-auto min-w-[200px] flex items-center justify-center gap-3 bg-black text-white py-4 px-10 rounded-2xl font-bold hover:bg-gray-800 transition-all shadow-xl shadow-black/10 active:scale-[0.98]"
             >
-              <Home size={20} />
-              Return Home
+              <Home size={20} /> Return Home
             </button>
             <Link 
               to="/experience"
@@ -109,7 +108,6 @@ const PaymentSuccessPage: React.FC = () => {
           </motion.div>
         </div>
       </main>
-
       <Footer />
     </div>
   );
