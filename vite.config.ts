@@ -22,8 +22,18 @@ export default defineConfig({
         '/privacy-policy',
         '/faq'
       ],
-      // REMOVE outDir if it's there, or ensure it is 'dist'
-      // By default, it uses the Vite build output directory
     }),
   ],
+  server: {
+    // Allows the ngrok host to bypass header security checks
+    allowedHosts: [
+      'delay-reformer-santa.ngrok-free.dev'
+    ],
+    // Essential for Hot Module Replacement (HMR) to work over the tunnel
+    hmr: {
+      host: 'delay-reformer-santa.ngrok-free.dev',
+      clientPort: 443,
+      protocol: 'wss',
+    },
+  },
 })

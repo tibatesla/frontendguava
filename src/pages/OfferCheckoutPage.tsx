@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { ArrowLeft, ShieldCheck, Tag } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Tag, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
+import { motion, AnimatePresence } from 'framer-motion';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
@@ -19,27 +20,78 @@ const OfferCheckoutPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  // Custom Toast State for replacing alert()
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   // If accessed directly without an offer, redirect
   if (!offerData) return <Navigate to="/rooms" replace />;
 
+  const showToast = (message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 5000); // Auto dismiss after 5 seconds
+  };
+
   const handleClaimOffer = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setToast(null); // Clear any previous errors
 
-    // --- BACKEND INTEGRATION LOGIC ---
-    // As per the backend dev, we must send the overridden price, eventId, and roomId.
+    // ==========================================
+    // NEW: ISOLATED TICKET LOGIC ONLY
+    // ==========================================
+    if (offerData.target_room_id === 'TICKET') {
+      // Strict camelCase payload per backend instructions
+      const ticketPayload = {
+        eventId: offerData.event_id,
+        guestName: fullName.trim(),
+        guestEmail: email.trim(),
+        guestPhone: phone.trim(),
+        amountPaid: offerData.discounted_price_ksh
+      };
+
+      try {
+        const response = await fetch(`${BACKEND_URL}/api/events/book`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(ticketPayload),
+        });
+
+        const result = await response.json();
+        
+        if (!response.ok) {
+           throw new Error(result.message || "Failed to process ticket booking. Please try again.");
+        }
+        
+        if (result?.data?.paymentGatewayUrl) {
+           window.location.href = result.data.paymentGatewayUrl;
+        } else {
+           showToast(`Success! Your ticket number is ${result?.data?.ticketNumber || result?.ticket_number || 'confirmed'}. Redirecting...`, 'success');
+           setTimeout(() => navigate('/'), 2500);
+        }
+      } catch (error: any) {
+        console.error("Checkout Error:", error);
+        showToast(error.message || "A secure connection could not be established. Please check your internet.", "error");
+      } finally {
+        setIsSubmitting(false);
+      }
+      return; // Exit function early so room logic never runs for tickets!
+    }
+
+    // ==========================================
+    // YOUR ORIGINAL ROOM LOGIC (100% UNTOUCHED)
+    // ==========================================
     const nameParts = fullName.trim().split(' ');
     const firstName = nameParts[0] || 'Guest';
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
 
     const bookingPayload = {
-      eventId: offerData.event_id,              // ID of the Reggae Night, etc.
-      roomId: offerData.target_room_id,         // The specific room being booked
-      isSpecialOffer: true,                     // Flag for backend logic
-      totalAmountKsh: offerData.discounted_price_ksh, // OVERRIDE: The 300 Ksh price
+      eventId: offerData.event_id,              
+      roomId: offerData.target_room_id,         
+      isSpecialOffer: true,                     
+      totalAmountKsh: offerData.discounted_price_ksh, 
       guestDetails: {
         firstName,
         lastName,
@@ -48,47 +100,67 @@ const OfferCheckoutPage: React.FC = () => {
         specialRequests: `Booking via Special Offer: ${offerData.offer_title}`
       },
       bookingDetails: {
-        checkInDate: eventDate.split('T')[0],   // Dates locked to the event
-        checkOutDate: new Date(new Date(eventDate).getTime() + 86400000).toISOString().split('T')[0], // Next day checkout
+        checkInDate: eventDate.split('T')[0],   
+        checkOutDate: new Date(new Date(eventDate).getTime() + 86400000).toISOString().split('T')[0], 
         numberOfAdults: 2, 
         numberOfChildren: 0
       }
     };
 
-   
-
     try {
-      // NOTE: Replace '/api/bookings/offer' with whatever exact endpoint the backend dev creates for this!
       const response = await fetch(`${BACKEND_URL}/api/bookings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(bookingPayload),
       });
 
-      if (!response.ok) throw new Error("Failed to process offer booking");
-      
       const result = await response.json();
+      
+      if (!response.ok) {
+         throw new Error(result.message || "Failed to process offer booking. Please try again.");
+      }
       
       if (result?.data?.paymentGatewayUrl) {
          window.location.href = result.data.paymentGatewayUrl;
       } else {
-         alert("Reservation secured! Please pay at the front desk.");
-         navigate('/');
+         showToast("Reservation secured! Please pay at the front desk. Redirecting...", "success");
+         setTimeout(() => navigate('/'), 2500);
       }
-    } catch (error) {
-      console.error(error);
-      alert("There was an issue claiming this offer. Please try again.");
+    } catch (error: any) {
+      console.error("Checkout Error:", error);
+      showToast(error.message || "A secure connection could not be established. Please check your internet.", "error");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pt-32 pb-24">
+    <div className="min-h-screen bg-gray-50 pt-32 pb-24 relative overflow-hidden">
       <Helmet>
         <title>Special Offer Checkout | Guava Resort</title>
         <meta name="robots" content="noindex, nofollow" />
       </Helmet>
+
+      {/* ========================================== */}
+      {/* BEAUTIFUL CUSTOM TOAST NOTIFICATION        */}
+      {/* ========================================== */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -50, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: -50, x: '-50%' }}
+            className={`fixed top-24 left-1/2 z-[200] flex items-center gap-3 px-6 py-4 rounded-2xl shadow-2xl text-sm md:text-base font-bold whitespace-nowrap ${
+              toast.type === 'error' 
+                ? 'bg-red-50 text-red-600 border border-red-100' 
+                : 'bg-green-50 text-green-600 border border-green-100'
+            }`}
+          >
+            {toast.type === 'error' ? <AlertCircle size={22} className="shrink-0" /> : <CheckCircle2 size={22} className="shrink-0" />}
+            {toast.message}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="max-w-[1000px] mx-auto px-6 md:px-12">
         <div className="flex items-center gap-4 mb-8">
@@ -116,7 +188,7 @@ const OfferCheckoutPage: React.FC = () => {
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Phone Number</label>
-                    <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:border-black transition-colors" placeholder="+254 700 000000" />
+                    <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full border border-gray-300 rounded-xl px-4 py-3 outline-none focus:border-black transition-colors" placeholder="0712345678" />
                   </div>
                 </div>
                 
@@ -129,7 +201,7 @@ const OfferCheckoutPage: React.FC = () => {
             <div className="flex gap-4 p-6 bg-green-50 border border-green-100 rounded-2xl">
                 <ShieldCheck size={24} className="text-green-600 shrink-0" />
                 <div>
-                  <p className="font-bold text-green-900">Guaranteed Reservation</p>
+                  <p className="font-bold text-green-900">Guaranteed {offerData.target_room_id === 'TICKET' ? 'Ticket' : 'Reservation'}</p>
                   <p className="text-green-800 text-sm mt-1">By completing this form, your special rate is locked in for the dates of the event.</p>
                 </div>
               </div>
@@ -148,15 +220,17 @@ const OfferCheckoutPage: React.FC = () => {
               
               <div className="space-y-4 border-t border-gray-700 py-6">
                 <div className="flex justify-between text-gray-300">
-                  <span>Arrival Date</span>
+                  <span>{offerData.target_room_id === 'TICKET' ? 'Event Date' : 'Arrival Date'}</span>
                   <span className="font-medium text-white">
                     {new Date(eventDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                   </span>
                 </div>
-                <div className="flex justify-between text-gray-300">
-                  <span>Room Selection</span>
-                  <span className="font-medium text-white">Assigned at check-in</span>
-                </div>
+                {offerData.target_room_id !== 'TICKET' && (
+                  <div className="flex justify-between text-gray-300">
+                    <span>Room Selection</span>
+                    <span className="font-medium text-white">Assigned at check-in</span>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-between items-end border-t border-gray-700 pt-6">

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { motion, type Variants } from 'framer-motion';
-import { Utensils, Coffee, Wine, Clock } from 'lucide-react';
+import { Utensils, Coffee, Wine, Clock, Download } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 // ─── BULLETPROOF IMAGE COMPONENT (PROD READY) ────
@@ -56,27 +56,31 @@ const diningVenues = [
 const menuHighlights = [
   {
     category: 'Signature Breakfast',
-    name: 'The Guava Morning Platter',
-    desc: 'Farm-fresh eggs, crispy bacon, grilled tomatoes, and artisanal bread.',
-    image: 'food/breakfast-platter.webp'
+    name: 'Classic Guava Breakfast',
+    desc: 'Two sausages, two eggs, bacon strips, sautéed mushrooms, baked beans, and fresh fruit.',
+    image: 'food/breakfast-platter.webp',
+    price: 'Ksh 900'
   },
   {
     category: 'From The Grill',
-    name: 'Premium Skewers & Steaks',
+    name: 'Premium Skewers (3 Pcs)',
     desc: 'Expertly roasted meats and skewers prepared over an open flame.',
-    image: 'food/skewer.webp'
+    image: 'food/skewer.webp',
+    price: 'Ksh 500'
   },
   {
     category: 'Local Heritage',
-    name: 'Traditional Kenyan Stews',
+    name: 'Aliya / Eshiango Stew',
     desc: 'Rich, slow-cooked local delicacies served with fresh ugali or rice.',
-    image: 'food/traditionalStews.webp'
+    image: 'food/traditionalStews.webp',
+    price: 'Ksh 500'
   },
   {
     category: 'Mixology',
-    name: 'The Crimson Margarita',
-    desc: 'Our resident bartender\'s signature blend of premium tequila and fresh citrus.',
-    image: 'guava-bar/crimson-magarrita.webp'
+    name: 'Strawberry Margarita',
+    desc: 'Tequila, lime juice and rum blended with fresh strawberry purée.',
+    image: 'guava-bar/crimson-magarrita.webp',
+    price: 'Ksh 500'
   }
 ];
 
@@ -248,18 +252,29 @@ const DiningPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ══════════════════════ MENU HIGHLIGHTS ══════════════════════ */}
+{/* ══════════════════════ MENU HIGHLIGHTS ══════════════════════ */}
       <section className="py-32 bg-stone-900 text-white overflow-hidden">
         <div className="max-w-7xl mx-auto px-6 md:px-16 lg:px-24">
           
-          <div className="text-center mb-20">
+          <div className="flex flex-col items-center text-center mb-20">
             <span className="text-[#D4AF37] font-black tracking-[0.5em] uppercase text-xs md:text-sm mb-4 block">
               Curated Selection
             </span>
             <h2 className="text-4xl md:text-5xl lg:text-6xl font-serif mb-6">
               Menu <span className="italic text-[#D4AF37]">Highlights</span>
             </h2>
-            <div className="w-16 h-[2px] bg-[#D4AF37] mx-auto"></div>
+            <div className="w-16 h-[2px] bg-[#D4AF37] mb-8"></div>
+            
+            {/* --- DOWNLOAD MENU BUTTON --- */}
+            {/* Make sure Menu.pdf is placed inside your public/ folder! */}
+            <a 
+              href="/Menu.pdf" 
+              download="Guava_Resort_Menu.pdf"
+              className="inline-flex items-center gap-3 px-8 py-4 bg-[#D4AF37] text-black font-bold uppercase tracking-widest text-sm rounded-full hover:bg-white hover:scale-105 transition-all duration-300 shadow-xl"
+            >
+              <Download size={18} />
+              Download Full Menu
+            </a>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -270,7 +285,7 @@ const DiningPage: React.FC = () => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: i * 0.1 }}
-                className="group cursor-pointer"
+                className="group cursor-pointer flex flex-col h-full"
               >
                 <div className="relative h-72 w-full rounded-2xl overflow-hidden mb-6">
                   <CloudImage 
@@ -278,15 +293,17 @@ const DiningPage: React.FC = () => {
                     alt={item.name} 
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" 
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent opacity-60 group-hover:opacity-40 transition-opacity duration-500" />
-                  <div className="absolute bottom-4 left-4 right-4">
-                    <span className="text-xs font-bold uppercase tracking-widest text-[#D4AF37] bg-black/50 px-3 py-1 rounded-full backdrop-blur-md">
-                      {item.category}
-                    </span>
-                  </div>
-                </div>
+                 <div className="absolute bottom-4 left-4 right-4 flex justify-between items-center gap-2">
+  <span className="text-[10px] font-bold uppercase tracking-widest text-[#D4AF37] bg-black/60 px-3 py-1.5 rounded-full backdrop-blur-md truncate">
+    {item.category}
+  </span>
+  <span className="text-base font-bold text-white bg-black/60 px-3 py-1 rounded-lg backdrop-blur-md whitespace-nowrap shrink-0">
+    {item.price}
+  </span>
+</div>
+</div>
                 <h3 className="text-xl font-serif mb-2 group-hover:text-[#D4AF37] transition-colors">{item.name}</h3>
-                <p className="text-stone-400 text-sm leading-relaxed">{item.desc}</p>
+                <p className="text-stone-400 text-sm leading-relaxed mb-4 flex-grow">{item.desc}</p>
               </motion.div>
             ))}
           </div>

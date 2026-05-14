@@ -7,8 +7,8 @@ import { ChevronRight, ChevronLeft, ArrowRight, X, Calendar, Tag, Ticket } from 
 interface Offer {
   id: number;
   event_id: number;
-  target_type: string; // Flexible string to accommodate 'Room', 'House', etc.
-  target_room_id: string | null; // UPDATED: Now accepts UUID strings from the backend
+  target_type: string;
+  target_room_id: string | null;
   target_food_id: number | null;
   offer_title: string;
   discounted_price_ksh: number;
@@ -34,7 +34,6 @@ const OffersAndEvents: React.FC = () => {
   const navigate = useNavigate();
   const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
 
-  // Strictly pulls from your Node backend where the admin uploads the files
   const getFullImageUrl = (path: string) => {
     if (!path) return '';
     if (path.startsWith('http')) return path; 
@@ -74,22 +73,35 @@ const OffersAndEvents: React.FC = () => {
   const nextSlide = () => setCurrentIndex((prev) => (prev === events.length - 1 ? 0 : prev + 1));
   const prevSlide = () => setCurrentIndex((prev) => (prev === 0 ? events.length - 1 : prev - 1));
 
-  // --- BULLETPROOF ROUTING FIX ---
+  // --- YOUR ORIGINAL ROOM/OFFER ROUTING (UNTOUCHED) ---
   const handleOfferClick = (event: EventData, offer: Offer) => {
     setSelectedEvent(null);
-    
-    // Normalize the string to catch 'Room', 'house', 'HOUSE', etc.
     const safeType = String(offer.target_type || '').toLowerCase();
     
-    // If the DB returned a target_room_id (UUID) OR the type implies accommodation, go to checkout.
     if (offer.target_room_id !== null || safeType.includes('room') || safeType.includes('house')) {
       navigate(`/offer-checkout`, {
         state: { eventTitle: event.title, eventDate: event.start_date, offerDetails: offer }
       });
     } else {
-      // Fallback for food, drinks, or general admission
       navigate('/dining');
     }
+  };
+
+  // --- NEW: GENERAL ADMISSION TICKET ROUTING ---
+  const handleBuyTicket = (event: EventData) => {
+    setSelectedEvent(null);
+    navigate(`/offer-checkout`, {
+      state: { 
+        eventTitle: event.title, 
+        eventDate: event.start_date, 
+        offerDetails: {
+          event_id: event.id,
+          target_room_id: 'TICKET', // This strictly flags it as a ticket so your room code doesn't break
+          offer_title: 'General Admission Ticket',
+          discounted_price_ksh: event.entry_fee_ksh
+        }
+      }
+    });
   };
 
   if (isLoading) {
@@ -107,10 +119,6 @@ const OffersAndEvents: React.FC = () => {
 
   return (
     <section className="py-24 md:py-32 bg-white overflow-hidden relative">
-      
-      {/* ========================================== */}
-      {/* LUXURY VIP MODAL */}
-      {/* ========================================== */}
       <AnimatePresence>
         {selectedEvent && (
           <motion.div 
@@ -131,7 +139,6 @@ const OffersAndEvents: React.FC = () => {
                 <X size={20} />
               </button>
 
-              {/* Left Side: Flyer Image Area */}
               <div className="w-full md:w-[45%] relative h-64 md:h-full bg-stone-100 flex items-center justify-center p-6 md:p-8">
                 <div className="absolute inset-0 blur-2xl opacity-40 scale-110" style={{ backgroundImage: `url(${getFullImageUrl(selectedEvent.image_url)})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
                 <img 
@@ -141,7 +148,6 @@ const OffersAndEvents: React.FC = () => {
                 />
               </div>
 
-              {/* Right Side: Event Details & VIP Offers */}
               <div className="w-full md:w-[55%] p-8 md:p-12 flex flex-col max-h-[90vh] overflow-y-auto custom-scrollbar">
                 
                 <span className="text-[10px] font-bold tracking-[0.3em] text-[#FFB700] uppercase mb-3 block">
@@ -151,14 +157,35 @@ const OffersAndEvents: React.FC = () => {
                   {selectedEvent.title}
                 </h3>
 
-                <div className="flex flex-wrap gap-4 mb-8">
-                  <div className="flex items-center gap-2 bg-gray-50 px-4 py-2 rounded-lg border border-gray-100 text-sm font-bold text-gray-700">
-                    <Calendar size={16} className="text-[#FFB700]"/> 
+              <div className="flex flex-col gap-4 mb-10">
+                  {/* Date Badge */}
+                  <div className="flex items-center gap-2 bg-gray-50 px-4 py-3 rounded-xl border border-gray-100 text-sm font-bold text-gray-700 w-fit">
+                    <Calendar size={18} className="text-[#FFB700]"/> 
                     {new Date(selectedEvent.start_date).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
                   </div>
-                  <div className="flex items-center gap-2 bg-gray-50 px-4 py-2 rounded-lg border border-gray-100 text-sm font-bold text-gray-700">
-                    <Ticket size={16} className="text-gray-900"/> 
-                    Entry: {selectedEvent.entry_fee_ksh === 0 ? 'Free' : `Ksh ${selectedEvent.entry_fee_ksh.toLocaleString()}`}
+                  
+                  {/* --- MASSIVE TICKET CTA --- */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-stone-50 p-4 rounded-2xl border-2 border-stone-100 shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-sm border border-stone-100">
+                        <Ticket size={24} className="text-gray-900"/> 
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-0.5">General Admission</p>
+                        <p className="text-xl font-black text-gray-900">
+                          {selectedEvent.entry_fee_ksh === 0 ? 'Free Entry' : `Ksh ${selectedEvent.entry_fee_ksh.toLocaleString()}`}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    {selectedEvent.entry_fee_ksh > 0 && (
+                      <button 
+                        onClick={() => handleBuyTicket(selectedEvent)}
+                        className="w-full sm:w-auto bg-[#FFB700] hover:bg-yellow-500 text-black px-8 py-4 rounded-xl text-sm font-black uppercase tracking-widest transition-all shadow-md hover:shadow-xl active:scale-95 flex items-center justify-center gap-2"
+                      >
+                        Buy Ticket <ArrowRight size={18} />
+                      </button>
+                    )}
                   </div>
                 </div>
                 
@@ -176,7 +203,6 @@ const OffersAndEvents: React.FC = () => {
                     <div className="space-y-3">
                       {selectedEvent.offers.map((offer) => (
                         <div key={offer.id} className="group relative w-full flex flex-col sm:flex-row items-start sm:items-center justify-between bg-white p-4 rounded-xl border border-gray-200 hover:border-[#FFB700] shadow-sm hover:shadow-md transition-all duration-300 gap-4 overflow-hidden">
-                          {/* Decorative ticket notch */}
                           <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-4 h-4 bg-gray-50 rounded-full border-r border-gray-200 group-hover:border-[#FFB700] transition-colors hidden sm:block" />
                           
                           <div className="pl-0 sm:pl-4">
@@ -222,9 +248,6 @@ const OffersAndEvents: React.FC = () => {
           )}
         </div>
 
-        {/* ========================================== */}
-        {/* EDITORIAL SLIDER DESIGN */}
-        {/* ========================================== */}
         <div 
           className="relative w-full rounded-[2rem] overflow-hidden bg-[#0a0a0a] min-h-[500px] md:min-h-[600px] shadow-2xl group" 
           onMouseEnter={() => setIsPaused(true)} 
@@ -239,7 +262,6 @@ const OffersAndEvents: React.FC = () => {
               transition={{ duration: 0.6, ease: "easeInOut" }} 
               className="absolute inset-0 w-full h-full flex flex-col md:flex-row"
             >
-              {/* Left Content Area */}
               <div className="w-full md:w-[45%] flex flex-col justify-center p-8 md:p-16 lg:p-20 relative z-20 h-[50%] md:h-full bg-gradient-to-t md:bg-gradient-to-r from-[#0a0a0a] via-[#0a0a0a] to-transparent md:to-[#0a0a0a]">
                 
                 <motion.div 
@@ -276,12 +298,9 @@ const OffersAndEvents: React.FC = () => {
                 </motion.button>
               </div>
               
-              {/* Right Image Area (Framed Flyer Style) */}
               <div className="w-full md:w-[55%] h-[50%] md:h-full relative flex items-center justify-center p-6 md:p-12 overflow-hidden">
-                {/* Blurred backdrop using the flyer itself */}
                 <div className="absolute inset-0 bg-cover bg-center blur-2xl opacity-40 scale-110 transform" style={{ backgroundImage: `url(${getFullImageUrl(currentEvent.image_url)})` }} />
                 
-                {/* The actual Flyer perfectly contained */}
                 <motion.img 
                   initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.6, delay: 0.2 }}
                   src={getFullImageUrl(currentEvent.image_url)} 
@@ -292,7 +311,6 @@ const OffersAndEvents: React.FC = () => {
             </motion.div>
           </AnimatePresence>
 
-          {/* Bottom Progress Indicators */}
           {!isSingleItem && (
             <div className="absolute bottom-6 left-8 md:left-16 z-30 flex gap-2">
               {events.map((_, idx) => (
